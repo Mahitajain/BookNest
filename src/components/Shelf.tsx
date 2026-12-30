@@ -19,8 +19,6 @@ type Props = {
   onOpenBook: (bookId: string, rect: SpineRect) => void;
 };
 
-/** A row narrower than this fraction of the viewport is centred instead of looped. */
-const LOOP_MIN_FRACTION = 0.5;
 
 function ShelfHinge({ className }: { className: string }) {
   return (
@@ -79,7 +77,8 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
     [books],
   );
 
-  const loop = vp > 0 && totalWidth >= vp * LOOP_MIN_FRACTION;
+  // Loop only when the books don't all fit; otherwise the copies show as duplicates.
+  const loop = vp > 0 && totalWidth > vp;
   const copies = loop ? 3 : 1;
   const looped = useMemo(
     () => (copies === 1 ? books : [...books, ...books, ...books]),
