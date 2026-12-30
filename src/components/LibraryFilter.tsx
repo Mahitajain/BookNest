@@ -144,22 +144,11 @@ export function LibraryFilter({ books, onFilterChange }: Props) {
         ) : null}
       </div>
 
-      {/* Search status — tiny archival annotation, absolutely positioned so it never reserves layout space */}
-      <div className="relative h-0" aria-live="polite">
-        {statusText ? (
-          <p
-            className={`absolute inset-x-0 top-1 text-center font-mono text-[10px] uppercase tracking-[0.22em] opacity-100 transition-all duration-250 ${searchError ? "text-destructive" : "text-muted-foreground/80"}`}
-          >
-            {statusText}
-          </p>
-        ) : null}
-      </div>
-
       {/* Thin horizontal rule — central ~46% of the viewport */}
       <div className="mt-2 h-px w-[min(46vw,720px)] min-w-[300px] bg-foreground/15" />
 
-      {/* Genre pills — one compact archival row */}
-      <div className="no-scrollbar mt-2 flex max-w-full flex-nowrap items-center justify-center gap-[7px] overflow-x-auto px-2 sm:gap-2">
+      {/* Genre pills — one row where it fits, wrapping on phones so none is cut off */}
+      <div className="mt-2 flex max-w-full flex-wrap items-center justify-center gap-2">
         {visibleFilters.map(({ label, match }) => {
           const active = selectedGenre === match;
           return (
@@ -168,7 +157,7 @@ export function LibraryFilter({ books, onFilterChange }: Props) {
               type="button"
               onClick={() => setSelectedGenre((cur) => (cur === match ? "" : match))}
               aria-pressed={active}
-              className={`shrink-0 rounded-full border px-3.5 py-[5px] font-mono text-[10px] uppercase tracking-[0.22em] transition-all duration-250 ease-out ${
+              className={`min-h-10 shrink-0 rounded-full border px-3.5 py-[5px] sm:min-h-0 font-mono text-[10px] uppercase tracking-[0.22em] transition-all duration-250 ease-out ${
                 active
                   ? "border-foreground/25 bg-card/70 text-foreground shadow-[0_0_0_1px_rgba(0,0,0,0.02)]"
                   : "border-foreground/12 bg-transparent text-muted-foreground hover:border-foreground/25 hover:text-foreground/80"
@@ -179,6 +168,14 @@ export function LibraryFilter({ books, onFilterChange }: Props) {
           );
         })}
       </div>
+
+      {/* Search status — keeps its own line so it never covers the pills or shifts the shelf */}
+      <p
+        aria-live="polite"
+        className={`mt-2 h-4 text-center font-mono text-[11px] uppercase leading-4 tracking-[0.18em] ${searchError ? "text-destructive" : "text-foreground/70"}`}
+      >
+        {statusText}
+      </p>
     </div>
   );
 }

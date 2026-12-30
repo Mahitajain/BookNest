@@ -23,7 +23,7 @@ export async function performSearch(
         const validSet = new Set(books.map((b) => b.id));
         const filtered = data.ids.filter((id: string) => validSet.has(id));
         if (filtered.length > 0) {
-          return filtered.slice(0, 20);
+          return filtered;
         }
       }
     }
@@ -37,76 +37,75 @@ export async function performSearch(
   return localSearch(trimmed, books);
 }
 
+const STOP_WORDS = new Set(
+  "a about an and any book books by find for i in me my of on or read show some something that the to want with".split(" "),
+);
+
+/** Everyday words for a genre, mapped to a word in that genre's name. */
+const GENRE_SYNONYMS: Record<string, string> = {
+  crime: "mystery",
+  detective: "mystery",
+  murder: "mystery",
+  suspense: "thriller",
+  novel: "fiction",
+};
+
+/** Lowercase words without accents or punctuation, with plurals reduced. */
+function toWords(text: string): string[] {
+  return text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f'’]/g, "")
+    .toLowerCase()
+    .replace(/\bnon[\s-]+fiction\b/g, "nonfiction")
+    .replace(/\b(science[\s-]+fiction|sci[\s-]*fi)\b/g, "scifi")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .map((word) =>
+      word.length > 4 && word.endsWith("ies")
+        ? `${word.slice(0, -3)}y`
+        : word.length > 3 && word.endsWith("s") && !word.endsWith("ss")
+          ? word.slice(0, -1)
+          : word,
+    );
+}
+
+/**
+ * Keyword search. Terms match from the start of a word, so "fiction" finds
+ * Fiction but not Nonfiction. Books matching every term win; if there are
+ * none, any matching term counts. Best matches come first.
+ */
 export function localSearch(query: string, books: Book[]): string[] {
-  const q = query.toLowerCase().trim();
-  const tokens = q.split(/\s+/).filter(Boolean);
+  const words = toWords(query);
+  const meaningful = words.filter((word) => !STOP_WORDS.has(word));
+  const terms = meaningful.length ? meaningful : words;
 
-  const isShortBooksQuery = /short\s*(book|volume|read|story|stories)/.test(q);
-
-  const scored: { id: string; score: number }[] = [];
-
-  for (const b of books) {
+  const scored = books.map((book) => {
+    const fields: [string[], number][] = [
+      [toWords((book.genres ?? []).join(" ")), 10],
+      [toWords(book.title), 6],
+      [toWords(book.author), 5],
+      [toWords(book.blurb), 2],
+    ];
     let score = 0;
-    const title = b.title.toLowerCase();
-    const author = b.author.toLowerCase();
-    const blurb = (b.blurb || "").toLowerCase();
-    const genres = (b.genres || []).map((g) => g.toLowerCase());
-    const genreStr = genres.join(" ");
-
-    // Handle "short books" query
-    if (isShortBooksQuery) {
-      if (b.width < 22) score += 5;
-      if (b.binding === "mass" || b.binding === "paperback") score += 2;
+    let matched = 0;
+    for (const term of terms) {
+      const genreTerm = GENRE_SYNONYMS[term];
+      let points = term === "short" && book.binding === "mass" ? 4 : 0;
+      fields.forEach(([fieldWords, weight], index) => {
+        const hit = fieldWords.some(
+          (word) => word.startsWith(term) || (index === 0 && word === genreTerm),
+        );
+        if (hit) points += weight;
+      });
+      if (points) matched++;
+      score += points;
     }
+    return { id: book.id, score, matched };
+  });
 
-    // Term matching
-    for (const t of tokens) {
-      if (t === "book" || t === "books" || t === "with" || t === "and" || t === "the" || t === "for") continue;
-
-      // Genre exact/substring match
-      if (genres.some((g) => g.includes(t) || t.includes(g))) {
-        score += 10;
-      }
-      if (genreStr.includes(t)) {
-        score += 8;
-      }
-
-      // Title match
-      if (title.includes(t)) {
-        score += 6;
-      }
-
-      // Author match
-      if (author.includes(t)) {
-        score += 5;
-      }
-
-      // Blurb match
-      if (blurb.includes(t)) {
-        score += 3;
-      }
-
-      // Synonym & domain heuristics
-      if ((t === "scifi" || t === "sci-fi" || t === "science") && (genreStr.includes("sci-fi") || blurb.includes("future") || blurb.includes("space") || blurb.includes("technology"))) {
-        score += 8;
-      }
-      if ((t === "cozy" || t === "romance") && (genreStr.includes("romance") || genreStr.includes("fantasy") || blurb.includes("love") || blurb.includes("heart"))) {
-        score += 6;
-      }
-      if ((t === "mystery" || t === "unreliable" || t === "narrator" || t === "thriller" || t === "crime") && (genreStr.includes("mystery") || blurb.includes("murder") || blurb.includes("detective") || blurb.includes("secret") || blurb.includes("truth"))) {
-        score += 7;
-      }
-      if (t === "nonfiction" && genreStr.includes("nonfiction")) {
-        score += 10;
-      }
-    }
-
-    if (score > 0) {
-      scored.push({ id: b.id, score });
-    }
-  }
-
-  // Sort descending by score
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, 20).map((item) => item.id);
+  const hits = scored.filter((item) => item.matched > 0);
+  const complete = hits.filter((item) => item.matched === terms.length);
+  return (complete.length ? complete : hits)
+    .sort((a, b) => b.matched - a.matched || b.score - a.score)
+    .map((item) => item.id);
 }
