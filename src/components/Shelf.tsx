@@ -22,6 +22,40 @@ type Props = {
 /** A row narrower than this fraction of the viewport is centred instead of looped. */
 const LOOP_MIN_FRACTION = 0.5;
 
+function ShelfHinge({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 54 40" className={`shelf-hinge ${className}`}>
+      <defs>
+        <linearGradient id="hinge-leaf" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#f3dca6" />
+          <stop offset="0.5" stopColor="#d3a95c" />
+          <stop offset="1" stopColor="#a87734" />
+        </linearGradient>
+        <linearGradient id="hinge-pin" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#c0934a" />
+          <stop offset="0.35" stopColor="#fbecc4" />
+          <stop offset="1" stopColor="#8f6228" />
+        </linearGradient>
+      </defs>
+      <g fill="url(#hinge-leaf)" stroke="#7d5522" strokeWidth="0.8">
+        <path d="M5 17V6a4 4 0 0 1 4-4h36a4 4 0 0 1 4 4v11Z" />
+        <path d="M5 21v11a6 6 0 0 0 6 6h32a6 6 0 0 0 6-6V21Z" />
+      </g>
+      <g fill="url(#hinge-pin)" stroke="#7d5522" strokeWidth="0.8">
+        <rect x="2" y="15" width="17" height="8" rx="2" />
+        <rect x="19" y="15" width="16" height="8" rx="2" />
+        <rect x="35" y="15" width="17" height="8" rx="2" />
+      </g>
+      {[[14, 8.5], [40, 8.5], [14, 30.5], [40, 30.5]].map(([x, y]) => (
+        <g key={`${x}-${y}`}>
+          <circle cx={x} cy={y} r="3" fill="#8a5f28" />
+          <path d={`M${x - 1.8} ${y + 1.2}l3.6-2.4`} stroke="#f6e2b2" strokeWidth="1" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -63,12 +97,29 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
+    const nodes = [...scroller.querySelectorAll<HTMLElement>("[data-spine]")];
+    const lefts = nodes.map((node) => node.offsetLeft);
+    const far = nodes.map(() => false);
+    // A 3D book is several layers, so only books near the viewport are drawn.
+    // Read from the scroll position, before paint: an IntersectionObserver can
+    // miss the loop's jump and leave a gap in the row.
+    const cull = () => {
+      const from = scroller.scrollLeft - 360;
+      const to = scroller.scrollLeft + scroller.clientWidth + 360;
+      nodes.forEach((node, i) => {
+        const next = copies === 3 && (lefts[i] < from || lefts[i] > to);
+        if (next === far[i]) return;
+        far[i] = next;
+        node.toggleAttribute("data-far", next);
+      });
+    };
     const sync = () => {
       if (copies === 3) {
         const seg = scroller.scrollWidth / 3;
         if (scroller.scrollLeft < seg * 0.5) scroller.scrollLeft += seg;
         else if (scroller.scrollLeft > seg * 1.5) scroller.scrollLeft -= seg;
       }
+      cull();
     };
     if (copies === 3) {
       const firstW = spineWidthOf(books[0]) - BOOK_CONFIG.seamOverlap;
@@ -80,6 +131,7 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
     return () => {
       scroller.removeEventListener("scroll", sync);
       window.removeEventListener("resize", sync);
+      nodes.forEach((node) => node.removeAttribute("data-far"));
     };
   }, [books, copies, looped.length]);
 
@@ -95,23 +147,6 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
     if (rowRef.current) observer.observe(rowRef.current);
     return () => observer.disconnect();
   }, [loop, measure, totalWidth]);
-
-  // A 3D book is several layers; only books near the viewport are drawn.
-  useEffect(() => {
-    const scroller = scrollerRef.current;
-    const row = rowRef.current;
-    if (!scroller || !row) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          entry.target.toggleAttribute("data-far", !entry.isIntersecting);
-        }
-      },
-      { root: scroller, rootMargin: "0px 240px" },
-    );
-    row.querySelectorAll("[data-spine]").forEach((node) => observer.observe(node));
-    return () => observer.disconnect();
-  }, [looped]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -256,15 +291,9 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
                 background: "linear-gradient(180deg, rgba(74,46,28,0.18), rgba(47,29,17,0.38))",
               }}
             />
-            <div
-              className="absolute left-3 top-[7px] h-[18px] w-[18px] rounded-[8px_8px_10px_10px] border border-[#3c3330]/50 bg-[linear-gradient(135deg,#6c5e53,#3c3330)] shadow-[inset_2px_2px_0_rgba(255,255,255,0.18)]"
-              style={{ transform: "skewX(-12deg)" }}
-            />
-            <div
-              className="absolute right-3 top-[7px] h-[18px] w-[18px] rounded-[8px_8px_10px_10px] border border-[#3c3330]/50 bg-[linear-gradient(135deg,#6c5e53,#3c3330)] shadow-[inset_2px_2px_0_rgba(255,255,255,0.18)]"
-              style={{ transform: "skewX(12deg)" }}
-            />
           </div>
+          <ShelfHinge className="left-4 md:left-10" />
+          <ShelfHinge className="right-4 md:right-10" />
           <div className="mx-3 h-5 bg-[radial-gradient(ellipse_54%_100%_at_50%_0%,rgba(62,46,34,0.18),transparent_74%)] blur-[3px]" />
         </div>
       </div>

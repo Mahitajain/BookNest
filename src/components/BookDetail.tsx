@@ -263,7 +263,7 @@ export function BookDetail({ book, books, rect, onClose, onChange }: Props) {
             <div
               aria-hidden="true"
               className={`absolute inset-0 transition-[background-color,opacity] duration-300 ${canBrowse ? "md:rounded-tl-2xl" : "md:rounded-l-2xl"} ${leaving ? "opacity-0" : "animate-fade"}`}
-              style={{ backgroundColor: `color-mix(in srgb, ${book.spine} 38%, #dcd5cb)` }}
+              style={{ backgroundColor: `color-mix(in srgb, ${book.spine} 38%, #f3d6cd)` }}
             />
             <div className="book3d-stage relative h-full w-full">
               <div

@@ -224,7 +224,7 @@ export function BookSpine({ book, index, justAdded, onOpen }: Props) {
     10.5,
     Math.min(
       dense ? 12 : spineWidth < 42 ? 13 : 15,
-      (spineHeight * 0.72) / ((fullTitle.length + 0.5) * advance),
+      (spineHeight * 0.65) / ((fullTitle.length + 0.5) * advance),
     ),
   );
   const title = truncateForSpine(fullTitle, spineTextBudget(spineHeight, titleSize, advance));
@@ -232,7 +232,7 @@ export function BookSpine({ book, index, justAdded, onOpen }: Props) {
   const author = truncateForSpine(book.author, spineTextBudget(spineHeight, 10, 0.68) - 3);
   // Share of the spine the lettering covers, so the wash hides no more art than it must.
   const textShare = Math.min(
-    0.74,
+    0.72,
     Math.max(title.length * titleSize * advance, showAuthor ? author.length * 10 * 0.68 : 0) / spineHeight,
   );
 
@@ -386,42 +386,32 @@ export function BookSpine({ book, index, justAdded, onOpen }: Props) {
             <span
               className="absolute inset-0 overflow-hidden"
               style={{
-                background: palette.spine,
+                background: wash,
                 boxShadow: hovered ? `${SPINE_EDGES}, 0 22px 34px -10px rgba(24,15,9,0.55)` : SPINE_EDGES,
               }}
             >
-              {/*
-                The spine is a vertical slice of the real cover. Centre-cropping a
-                portrait cover into a 24-66px column yields the volume's actual
-                palette, which is why a blue cover gets a blue spine without any
-                per-frame pixel sampling.
-              */}
+              {/* The cover itself, sharp, filling the foot of the spine below the lettering. */}
               {coverUrl ? (
-                <img
-                  src={coverUrl}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  draggable={false}
-                  onError={onCoverError}
-                  className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-                  style={{
-                    objectPosition: "50% 50%",
-                    transform: "scale(1.08)",
-                    filter: "blur(2.5px) saturate(1.22) contrast(1.04)",
-                  }}
-                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden"
+                  style={{ height: `${Math.round((0.88 - textShare) * 100)}%` }}
+                >
+                  <img
+                    src={coverUrl}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    draggable={false}
+                    onError={onCoverError}
+                    className="h-full w-full object-cover"
+                  />
+                  <span
+                    className="absolute inset-x-0 top-0 h-[22%]"
+                    style={{ background: `linear-gradient(180deg, ${wash}, ${wash}00)` }}
+                  />
+                </span>
               ) : null}
-
-              {/* Wash behind the lettering; fades out so it reads as the spine's own colour. */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0"
-                style={{
-                  height: `${Math.round((textShare + 0.2) * 100)}%`,
-                  background: `linear-gradient(180deg, ${wash}e0 82%, ${wash}00)`,
-                }}
-              />
 
               {/* Convex curvature: dark edge -> highlight -> dark edge. */}
               <span
@@ -455,18 +445,11 @@ export function BookSpine({ book, index, justAdded, onOpen }: Props) {
               />
 
               {palette.band ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-[14%] top-[6.5%] h-[2px]"
-                    style={{ background: palette.band, opacity: 0.62 }}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-[14%] bottom-[8.5%] h-[2px]"
-                    style={{ background: palette.band, opacity: 0.62 }}
-                  />
-                </>
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-[14%] top-[6.5%] h-[2px]"
+                  style={{ background: palette.band, opacity: 0.62 }}
+                />
               ) : null}
 
               {/* Title — one column, clipped, never wrapped into unreadable ribbons. */}
@@ -509,21 +492,6 @@ export function BookSpine({ book, index, justAdded, onOpen }: Props) {
                   }}
                 >
                   {author}
-                </span>
-              ) : null}
-
-              {book.publisher && spineWidth >= 32 ? (
-                <span
-                  className="absolute inset-x-0 bottom-[3%] truncate px-[8%] text-center font-mono uppercase"
-                  style={{
-                    color: ink,
-                    fontSize: 6.5,
-                    letterSpacing: "0.12em",
-                    opacity: 0.6,
-                    textShadow: inkShadow,
-                  }}
-                >
-                  {book.publisher.split(/[\s,]/)[0]}
                 </span>
               ) : null}
             </span>
@@ -617,42 +585,45 @@ export function BookSpine({ book, index, justAdded, onOpen }: Props) {
               onMouseEnter={showHover}
               onMouseLeave={hideHover}
               ref={cardRef}
-              className="pointer-events-auto overflow-hidden rounded-[4px] border border-[#d9d0c6] bg-[#f5f0ea]/95 px-4 py-3 text-left shadow-[0_18px_35px_-18px_rgba(28,23,18,0.42)] backdrop-blur-[1px] transition-all duration-200 ease-out"
+              className="pointer-events-auto text-left transition-opacity duration-200 ease-out"
               style={{
                 position: "fixed",
                 zIndex: 100,
-                width: "min(64vw, 248px)",
-                maxWidth: 248,
+                width: "min(72vw, 264px)",
                 left: clampedCenterX,
                 top: clampedTop,
                 transform: "translateX(-50%)",
                 opacity: hovered ? 1 : 0,
-                boxShadow: "0 10px 24px -14px rgba(20, 20, 20, 0.42)",
               }}
             >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-neutral-500">
-                    {book.year || "—"} · {bindingLabel(book.binding).toLowerCase()}
-                  </p>
-                </div>
+              <div className="book-note">
+                <span aria-hidden="true" className="book-note__tape" />
+                <svg aria-hidden="true" viewBox="0 0 40 40" className="book-note__sparkles">
+                  <path d="M16 6c1 7 3 9 10 10-7 1-9 3-10 10-1-7-3-9-10-10 7-1 9-3 10-10Z" />
+                  <path d="M31 22c.6 4 1.8 5.2 6 6-4.2.8-5.4 2-6 6-.6-4-1.8-5.2-6-6 4.2-.8 5.4-2 6-6Z" />
+                </svg>
 
-                <h3 className="max-w-full font-display text-[21px] italic leading-[0.95] text-[#2f2a28]">
+                <h3 className="pr-7 font-display text-[23px] font-semibold italic leading-[1.02] text-[#4a2c2f]">
                   {splitTitle(book.title).title}
                 </h3>
+                <svg aria-hidden="true" viewBox="0 0 120 8" className="book-note__squiggle">
+                  <path d="M2 5c6-5 10-5 15 0s10 5 15 0 10-5 15 0 10 5 15 0 10-5 15 0 10 5 15 0 10-5 15 0" />
+                </svg>
+                <p className="font-hand text-[21px] leading-none text-[#7a4650]">by {book.author}</p>
 
-                <p className="font-sans text-[14px] leading-snug text-neutral-700">
-                  {book.author}
-                </p>
-
-                <div className="flex flex-wrap gap-x-2 gap-y-1 pt-1 text-[12px] text-neutral-600">
-                  {book.genres?.length ? (
-                    <span className="font-sans uppercase tracking-[0.12em] text-neutral-500">
-                      {book.genres.join(" / ")}
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 font-sans text-[12px] text-[#5e3a40]">
+                  {book.genres?.map((genre) => (
+                    <span key={genre} className="rounded-full bg-[#f9d3dc] px-2.5 py-0.5">
+                      {genre}
                     </span>
-                  ) : null}
-                  {book.publisher ? <span>· {book.publisher}</span> : null}
+                  ))}
+                  <span className="rounded-full border border-dashed border-[#e3a3b1] px-2.5 py-0.5">
+                    {[book.year, bindingLabel(book.binding)].filter(Boolean).join(" · ")}
+                  </span>
                 </div>
+                <p className="mt-2.5 font-hand text-[18px] leading-none text-[#a34a62]">
+                  click to peek inside
+                </p>
               </div>
             </aside>,
             document.body,

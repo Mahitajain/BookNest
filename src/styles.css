@@ -4,6 +4,7 @@
 @theme inline {
   --font-display: "Cormorant Garamond", ui-serif, Georgia, serif;
   --font-sans: "Karla", ui-sans-serif, system-ui, sans-serif;
+  --font-hand: "Caveat", "Segoe Print", cursive;
   --font-mono: "Space Mono", ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -27,23 +28,23 @@
 }
 
 :root {
-  --background: #e9e7e3;
+  --background: #f6dad2;
   --foreground: #2d2d2a;
-  --card: #f5f4f1;
+  --card: #fdf4f0;
   --card-foreground: #2d2d2a;
-  --popover: #f5f4f1;
+  --popover: #fdf4f0;
   --popover-foreground: #2d2d2a;
   --primary: #544f4a;
   --primary-foreground: #f5f4f1;
-  --secondary: #d7d3cf;
+  --secondary: #f0cdc3;
   --secondary-foreground: #383634;
-  --muted: #b8b1aa;
-  --muted-foreground: #75706a;
-  --accent: #d9d5d1;
+  --muted: #cfa79d;
+  --muted-foreground: #6d5751;
+  --accent: #f1cfc6;
   --accent-foreground: #2d2d2a;
-  --border: rgba(47, 45, 42, 0.14);
+  --border: rgba(92, 50, 42, 0.2);
   --ring: #58514d;
-  --glow: #d9d5d1;
+  --glow: #f1cfc6;
   --shelf-wood: #d0c5b9;
   --shelf-wood-dark: #b6a796;
   --destructive: #9a4a3f;
@@ -230,6 +231,65 @@ body {
   .book3d__turn {
     transition: none;
   }
+}
+
+/* Hover label: a scrap of paper taped up beside the shelf. */
+.book-note {
+  position: relative;
+  padding: 24px 20px 16px;
+  background: #fffaf5;
+  border-radius: 22px 16px 24px 14px;
+  outline: 1.5px dashed #eeb0bf;
+  outline-offset: -7px;
+  box-shadow: 0 16px 28px -16px rgba(96, 44, 48, 0.55);
+  rotate: -1.8deg;
+  animation: note-pop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.book-note__tape {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  width: 84px;
+  height: 22px;
+  translate: -50% 0;
+  rotate: 3deg;
+  background: repeating-linear-gradient(115deg, #f4b4c4 0 8px, #f9cbd6 8px 16px);
+  box-shadow: 0 2px 4px -2px rgba(96, 44, 48, 0.45);
+}
+.book-note__sparkles {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  fill: #eba93f;
+}
+.book-note__squiggle {
+  width: 104px;
+  margin: 5px 0 7px;
+  fill: none;
+  stroke: #ec8fa6;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+@keyframes note-pop {
+  from {
+    transform: translateY(-10px) rotate(-5deg) scale(0.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-note {
+    animation: none;
+  }
+}
+
+/* Brass hinges: one leaf on the plank, one on the wall, joined at the knuckle. */
+.shelf-hinge {
+  position: absolute;
+  top: 1px;
+  width: 54px;
+  height: 40px;
+  overflow: visible;
+  filter: drop-shadow(0 3px 3px rgba(60, 34, 20, 0.45));
 }
 
 /* Spine typography: one column, clipped, always legible. */
