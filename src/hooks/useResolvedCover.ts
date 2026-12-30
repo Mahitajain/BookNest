@@ -29,6 +29,15 @@ export function useResolvedCover(book: Book, { active = true, size = "M" }: Opti
 
   const [url, setUrl] = useState<string | null>(initial);
   const [failed, setFailed] = useState(false);
+  const [shownId, setShownId] = useState(book.id);
+
+  // The detail view swaps books without remounting; without this reset the
+  // previous book's cover would stay on screen beside the new title.
+  if (shownId !== book.id) {
+    setShownId(book.id);
+    setUrl(initial);
+    setFailed(false);
+  }
 
   useEffect(() => {
     if (!active) return;

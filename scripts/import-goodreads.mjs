@@ -568,6 +568,7 @@ const body = combined
       `    finished: ${jsString(book.finished ?? "")},`,
     ];
     if (book.recommender) lines.push(`    recommender: ${jsString(book.recommender)},`);
+    if (book.thoughts) lines.push(`    thoughts: ${jsString(book.thoughts)},`);
     lines.push(
       `    publisher: ${jsString(book.publisher ?? "")},`,
       `    binding: ${jsString(book.binding ?? "paperback")},`,
@@ -600,6 +601,8 @@ const file = `export type Book = {
   rating: number;
   finished: string;
   recommender?: string;
+  /** Your own words, shown as "My thoughts" on the card. */
+  thoughts?: string;
   publisher: string;
   binding: "hardcover" | "paperback" | "mass";
   finish: "cloth" | "gloss" | "matte";

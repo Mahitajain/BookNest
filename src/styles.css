@@ -120,6 +120,7 @@ body {
   }
   .animate-shelve-in,
   .animate-rise,
+  .animate-fade,
   .animate-caret {
     animation: none !important;
   }
@@ -169,6 +170,16 @@ body {
   100% {
     opacity: 0;
   }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@utility animate-fade {
+  animation: fade 320ms ease-out;
 }
 
 @utility animate-rise {

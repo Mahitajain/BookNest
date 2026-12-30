@@ -15,7 +15,7 @@ export type CoverSource = {
   discoveredAt: string;
 };
 
-const CACHE_KEY = "booknest:cover-cache:v2";
+const CACHE_KEY = "booknest:cover-cache:v3";
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** Below this we prefer the deterministic fallback over a probably-wrong cover. */
 const MIN_CONFIDENCE = 0.72;

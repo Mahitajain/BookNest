@@ -306,11 +306,16 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
         aria-label={`${book.title} by ${book.author}${book.year ? `, ${book.year}` : ""}`}
         onMouseEnter={showHover}
         onMouseLeave={hideHover}
-        onFocus={showHover}
+        onFocus={(e) => {
+          if (e.currentTarget.matches(":focus-visible")) showHover();
+        }}
         onBlur={hideHover}
         onClick={() => {
           const rect = (spineRef.current || btnRef.current)?.getBoundingClientRect();
           if (!rect) return;
+          // The hover label sits above everything; clear it before the card opens.
+          setHovered(false);
+          setCard(false);
           onOpen(index, {
             left: rect.left,
             top: rect.top,

@@ -1,313 +1,310 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type TouchEvent } from "react";
 import type { Book } from "../data/books";
 import { useResolvedCover } from "../hooks/useResolvedCover";
-import { COVER_W, faceFont, type SpineRect } from "./bookFaces";
+import { splitTitle } from "../lib/bookTitle";
+import { faceFont, type SpineRect } from "./bookFaces";
 
 type Props = {
   book: Book;
+  /** The shelf being browsed; previous/next move within it. */
   books: Book[];
   rect: SpineRect;
   onClose: () => void;
   onChange: (index: number) => void;
 };
 
-function renderBlurbText(text: string) {
-  if (!text) return null;
+const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
+const CLOSE_MS = 340;
+const LONG_TEXT = 320;
+const SWIPE_PX = 60;
 
-  const pattern = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi;
-  const parts: Array<string | { type: "link"; label: string; url: string }> = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
+const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  while ((match = pattern.exec(text)) !== null) {
-    const [fullMatch, label, url] = match;
+/** Transform that places `el` over the spine the book was pulled from. */
+function spinePose(el: HTMLElement, rect: SpineRect): string {
+  const box = el.getBoundingClientRect();
+  const dx = rect.left + rect.width / 2 - (box.left + box.width / 2);
+  const dy = rect.top + rect.height / 2 - (box.top + box.height / 2);
+  const scale = rect.height / Math.max(box.height, 1);
+  return `perspective(1400px) translate(${dx}px, ${dy}px) scale(${scale}) rotateY(-70deg)`;
+}
 
-    if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index));
-    }
-
-    const cleanLabel = label.trim();
-    const cleanUrl = url.trim();
-
-    if (cleanLabel && cleanUrl) {
-      parts.push({ type: "link", label: cleanLabel, url: cleanUrl });
-    } else {
-      parts.push(fullMatch);
-    }
-
-    lastIndex = match.index + fullMatch.length;
-  }
-
-  if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex));
-  }
-
-  return parts.map((part, index) => {
-    if (typeof part === "string") {
-      return (
-        <span key={`book-text-${index}`} className="break-words whitespace-pre-wrap">
-          {part}
-        </span>
-      );
-    }
-
-    return (
-      <a
-        key={`book-link-${index}`}
-        href={part.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline break-words rounded-sm text-foreground/80 underline decoration-[rgba(120,110,125,0.45)] decoration-1 underline-offset-2 transition-colors duration-200 hover:text-foreground hover:decoration-foreground/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-      >
-        {part.label}
-      </a>
-    );
-  });
+/** Imported descriptions can carry Markdown; show the words, not the syntax. */
+function plainText(text: string): string {
+  return text.replace(/\[([^\]]+)\]\([^\s)]*\)?/g, "$1").replace(/\*\*/g, "").trim();
 }
 
 function Stars({ rating }: { rating: number }) {
-  if (!rating) {
-    return <span className="font-mono uppercase tracking-[0.16em] text-muted-foreground">Unrated</span>;
-  }
+  const full = Math.max(0, Math.min(5, Math.round(rating)));
+  if (!full) return null;
   return (
-    <span aria-label={`${rating} of 5`} className="tracking-[0.18em] text-primary">
-      {"★".repeat(rating)}
-      <span className="text-foreground/25">{"★".repeat(5 - rating)}</span>
-    </span>
+    <p role="img" aria-label={`Rated ${full} out of 5`} className="text-lg leading-none tracking-[0.16em] text-[#a8742a]">
+      {"★".repeat(full)}
+      <span className="text-foreground/20">{"★".repeat(5 - full)}</span>
+    </p>
+  );
+}
+
+function Description({ text, quoted }: { text: string; quoted: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const long = text.length > LONG_TEXT;
+  return (
+    <div>
+      <p
+        className={`whitespace-pre-line break-words font-sans text-[15.5px] leading-[1.7] text-foreground/85 ${long && !expanded ? "line-clamp-5" : ""}`}
+      >
+        {quoted ? `“${text}”` : text}
+      </p>
+      {long ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+          className="mt-1 min-h-9 font-sans text-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {expanded ? "Show less" : "Read more"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
 export function BookDetail({ book, books, rect, onClose, onChange }: Props) {
-  const [out, setOut] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
-  // The detail view wants the large edition of whatever the resolver settled on.
+  const coverRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const openedId = useRef(book.id);
+  const closing = useRef(false);
+  const touch = useRef<{ x: number; y: number } | null>(null);
   const { coverUrl, onCoverError } = useResolvedCover(book, { size: "L" });
 
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setOut(true));
-    return () => cancelAnimationFrame(id);
-  }, []);
+  const { title, subtitle, series } = splitTitle(book.title);
+  const recommended = Boolean(book.recommender);
+  const description = plainText(book.blurb);
+  const index = books.findIndex((item) => item.id === book.id);
+  const canBrowse = index >= 0 && books.length > 1;
 
-  useEffect(() => {
-    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
+  const facts = [
+    { label: "Genre", value: recommended ? "" : book.genres?.join(", ") },
+    { label: "Published", value: book.year ? String(book.year) : "" },
+    { label: "Publisher", value: book.publisher },
+    { label: "Finished", value: recommended ? "" : book.finished },
+  ].filter((fact) => fact.value);
 
-  const retract = () => {
+  const step = useCallback(
+    (delta: number) => {
+      if (!canBrowse || closing.current) return;
+      onChange((index + delta + books.length) % books.length);
+    },
+    [books.length, canBrowse, index, onChange],
+  );
+
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    if (prefersReducedMotion()) {
+      onClose();
+      return;
+    }
     setLeaving(true);
-    setOut(false);
-    window.setTimeout(onClose, 620);
-  };
+    const cover = coverRef.current;
+    // Only fly back to the spine if this is still the book that came off it.
+    if (cover && openedId.current === book.id) {
+      cover.animate([{ transform: "none" }, { transform: spinePose(cover, rect), opacity: 0.2 }], {
+        duration: CLOSE_MS,
+        easing: "ease-in",
+        fill: "forwards",
+      });
+    }
+    window.setTimeout(onClose, CLOSE_MS);
+  }, [book.id, onClose, rect]);
+
+  // Pull the cover off the shelf once, on open.
+  useLayoutEffect(() => {
+    const cover = coverRef.current;
+    if (!cover || prefersReducedMotion()) return;
+    const animation = cover.animate(
+      [{ transform: spinePose(cover, rect), opacity: 0.4 }, { transform: "none", opacity: 1 }],
+      { duration: 720, easing: EASE },
+    );
+    return () => animation.cancel();
+  }, [rect]);
+
+  useEffect(() => {
+    closeRef.current?.focus({ preventScroll: true });
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [book.id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setLeaving(true);
-        setOut(false);
-        window.setTimeout(onClose, 620);
-      }
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        e.preventDefault();
-        const i = books.findIndex((b) => b.id === book.id);
-        if (i < 0) return;
-        const next =
-          e.key === "ArrowLeft"
-            ? (i - 1 + books.length) % books.length
-            : (i + 1) % books.length;
-        onChange(next);
-      }
+      if (e.key === "Escape") close();
+      else if (e.key === "ArrowLeft") step(-1);
+      else if (e.key === "ArrowRight") step(1);
+      else return;
+      e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [book.id, books, onChange, onClose]);
+  }, [close, step]);
 
-  const pose = useMemo(() => {
-    const narrow = vp.w < 720;
-    const coverH = Math.min(vp.h * (narrow ? 0.42 : 0.6), 480);
-    const scale = coverH / rect.height;
-    const coverW = COVER_W * scale;
-    const targetX = narrow ? (vp.w - coverW) / 2 : Math.max(32, vp.w * 0.18 - coverW * 0.15);
-    const targetY = narrow ? vp.h * 0.12 : (vp.h - coverH) / 2;
-    return {
-      narrow,
-      scale,
-      coverW,
-      coverH,
-      dx: targetX - rect.left,
-      dy: targetY - rect.top,
-    };
-  }, [rect, vp]);
+  const onTouchStart = (e: TouchEvent) => {
+    touch.current =
+      e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    if (!touch.current) return;
+    const dx = e.changedTouches[0].clientX - touch.current.x;
+    const dy = e.changedTouches[0].clientY - touch.current.y;
+    touch.current = null;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+  };
 
-  const font = faceFont[book.face];
+  const navButton =
+    "flex min-h-11 items-center gap-2 rounded-full border border-foreground/20 px-4 font-sans text-sm text-foreground transition-colors hover:border-foreground/45 hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
-  if (pose.narrow) {
-    return (
-      <div className="fixed inset-0 z-50 overflow-x-hidden overflow-y-auto bg-background text-foreground">
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center md:p-8">
+      <div
+        aria-hidden="true"
+        onClick={close}
+        className={`absolute inset-0 bg-[#2d2d2a]/35 backdrop-blur-md transition-opacity duration-300 ${leaving ? "opacity-0" : "animate-fade"}`}
+      />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="book-detail-title"
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+        className="relative flex h-full w-full max-w-[940px] flex-col md:h-[min(600px,100%)]"
+      >
+        {/* The card surface is its own layer so the cover can fly in from outside it. */}
         <div
-          className="mx-auto flex min-h-full w-full max-w-3xl flex-col items-center px-5 pb-10 pt-4 text-center sm:px-8 sm:pt-6"
-          style={{
-            opacity: out && !leaving ? 1 : 0,
-            transform: out && !leaving ? "translateY(0)" : "translateY(14px)",
-            transition: "opacity 700ms cubic-bezier(0.16, 1, 0.3, 1), transform 700ms cubic-bezier(0.16, 1, 0.3, 1)",
-          }}
-        >
-          <button
-            type="button"
-            onClick={retract}
-            className="mb-5 min-h-11 self-start px-2 text-left font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:mb-7"
-          >
-            ← Back to Shelf
-          </button>
+          aria-hidden="true"
+          className={`absolute inset-0 bg-card shadow-[0_40px_90px_-30px_rgba(40,28,16,0.6)] transition-opacity duration-300 md:rounded-2xl ${leaving ? "opacity-0" : "animate-fade"}`}
+        />
 
-          <div className="w-[clamp(65vw,70vw,78vw)] max-w-[420px] shrink-0 overflow-hidden shadow-[20px_30px_60px_-24px_rgba(40,28,16,0.55)]">
-            {coverUrl ? (
-              <img
-                src={coverUrl}
-                alt={`Cover of ${book.title}`}
-                onError={onCoverError}
-                className="block aspect-[2/3] h-auto w-full object-cover"
-              />
-            ) : (
-              <div
-                className="flex aspect-[2/3] w-full flex-col justify-between p-5 text-left"
-                style={{ color: book.ink, background: book.spine }}
-              >
-                <p className={`text-lg leading-tight ${font}`}>{book.title}</p>
-                <p className="font-sans text-xs opacity-80">{book.author}</p>
-              </div>
-            )}
+        <button
+          ref={closeRef}
+          type="button"
+          aria-label="Close and return to the shelf"
+          onClick={close}
+          className={`absolute right-3 top-3 z-20 flex size-11 items-center justify-center rounded-full bg-card/85 text-lg text-foreground transition-[background-color,opacity] hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring ${leaving ? "opacity-0" : ""}`}
+        >
+          <span aria-hidden="true">✕</span>
+        </button>
+
+        <div
+          ref={scrollRef}
+          className={`relative min-h-0 flex-1 md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:overflow-visible ${leaving ? "overflow-visible" : "overflow-y-auto"}`}
+        >
+          <div className="relative flex h-[44svh] min-h-[260px] items-center justify-center p-7 md:h-auto md:min-h-0 md:p-10">
+            <div
+              aria-hidden="true"
+              className={`absolute inset-0 transition-[background-color,opacity] duration-300 ${canBrowse ? "md:rounded-tl-2xl" : "md:rounded-l-2xl"} ${leaving ? "opacity-0" : "animate-fade"}`}
+              style={{ backgroundColor: `color-mix(in srgb, ${book.spine} 38%, var(--card))` }}
+            />
+            <div ref={coverRef} className="relative flex h-full w-full items-center justify-center">
+              {coverUrl ? (
+                <img
+                  key={book.id}
+                  src={coverUrl}
+                  alt={`Cover of ${title}`}
+                  onError={onCoverError}
+                  draggable={false}
+                  className="max-h-full max-w-full rounded-[3px] object-contain shadow-[0_24px_44px_-18px_rgba(30,20,10,0.65)] md:h-full md:w-full md:shadow-none md:drop-shadow-[0_20px_24px_rgba(30,20,10,0.38)]"
+                />
+              ) : (
+                <div
+                  className="flex aspect-[2/3] h-full flex-col justify-between rounded-[3px] p-5 text-left shadow-[0_24px_44px_-18px_rgba(30,20,10,0.65)]"
+                  style={{ color: book.ink, background: book.spine }}
+                >
+                  <p className={`text-xl leading-tight ${faceFont[book.face]}`}>{title}</p>
+                  <p className="font-sans text-xs">{book.author}</p>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="mt-7 w-full max-w-[650px] min-w-0">
-            <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
-              {book.recommender ? `Recommended by ${book.recommender}` : book.finished ? `Finished ${book.finished}` : "On the shelf"}
-            </p>
-            <h2 className="mt-3 break-words font-display text-[clamp(1.8rem,8vw,2.7rem)] font-light leading-[1.12] text-foreground">
-              {book.title}
+          <div
+            key={book.id}
+            className={`relative px-6 pb-8 pt-7 text-left transition-opacity duration-200 md:min-h-0 md:overflow-y-auto md:px-10 md:pt-14 ${leaving ? "opacity-0" : "animate-rise"}`}
+          >
+            {recommended ? (
+              <p className="mb-2 font-sans text-sm text-foreground/70">Recommended by {book.recommender}</p>
+            ) : series ? (
+              <p className="mb-2 font-sans text-sm text-foreground/70">{series}</p>
+            ) : null}
+            <h2
+              id="book-detail-title"
+              className="text-balance break-words font-display text-[clamp(2rem,4vw,2.75rem)] font-medium leading-[1.05] text-foreground"
+            >
+              {title}
             </h2>
-            <p className="mt-2 break-words font-sans text-lg leading-relaxed text-foreground/75">{book.author}</p>
-
-            {book.blurb ? (
-              <div className="mx-auto mt-7 w-[min(90%,650px)] min-w-0 font-sans text-[15px] leading-[1.7] text-foreground/80 [&_a]:inline [&_a]:break-words [&_a]:rounded-sm [&_a]:text-foreground/80 [&_a]:underline [&_a]:decoration-[rgba(120,110,125,0.45)] [&_a]:decoration-1 [&_a]:underline-offset-2 [&_a]:transition-colors [&_a]:duration-200 hover:[&_a]:text-foreground hover:[&_a]:decoration-foreground/60 focus-visible:[&_a]:outline-none focus-visible:[&_a]:ring-2 focus-visible:[&_a]:ring-primary/40">
-                <p className="overflow-wrap-anywhere break-words whitespace-pre-wrap">{renderBlurbText(book.blurb)}</p>
+            {subtitle ? (
+              <p className="mt-2 text-pretty font-display text-xl leading-snug text-foreground/75">{subtitle}</p>
+            ) : null}
+            <p className="mt-3 font-sans text-base text-foreground/80">by {book.author}</p>
+            {book.rating && !recommended ? (
+              <div className="mt-4">
+                <Stars rating={book.rating} />
               </div>
             ) : null}
 
-            <div className="mt-8 text-lg">
-              <Stars rating={book.rating} />
-            </div>
+            {description ? (
+              <div className="mt-6">
+                <Description text={description} quoted={recommended} />
+              </div>
+            ) : null}
 
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-3 pb-2">
-              <button
-                type="button"
-                className="min-h-11 px-1 font-mono text-[11px] uppercase tracking-[0.18em] text-primary transition-colors hover:text-foreground"
-                onClick={retract}
-              >
-                Shelve it
-              </button>
-            </div>
+            {book.thoughts ? (
+              <div className="mt-6 rounded-lg bg-secondary/45 px-4 py-3">
+                <h3 className="font-sans text-sm font-medium text-foreground">My thoughts</h3>
+                <p className="mt-1 whitespace-pre-line font-display text-lg italic leading-snug text-foreground/85">
+                  {book.thoughts}
+                </p>
+              </div>
+            ) : null}
+
+            {facts.length ? (
+              <dl className="mt-7 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border pt-5">
+                {facts.map((fact) => (
+                  <div key={fact.label} className="min-w-0">
+                    <dt className="font-sans text-[13px] text-foreground/65">{fact.label}</dt>
+                    <dd className="mt-0.5 break-words font-sans text-[15px] text-foreground">{fact.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
           </div>
         </div>
-      </div>
-    );
-  }
 
-  return (
-    <div className="fixed inset-0 z-50">
-      <button
-        type="button"
-        aria-label="Close book"
-        onClick={retract}
-        className="absolute inset-0 border-0 bg-background/70 backdrop-blur-xl transition-opacity duration-[700ms]"
-        style={{ opacity: out && !leaving ? 1 : 0 }}
-      />
-      <div
-        className="pointer-events-none absolute"
-        style={{
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: rect.height,
-          transformStyle: "preserve-3d",
-          transform: out
-            ? `translate3d(${pose.dx}px, ${pose.dy}px, 0) scale(${pose.scale}) rotateY(-90deg)`
-            : "translate3d(0,0,0) scale(1) rotateY(-26deg)",
-          transition: "transform 900ms cubic-bezier(0.16, 1, 0.3, 1)",
-        }}
-      >
-        <div
-          className="absolute inset-0 overflow-hidden"
-          style={{ background: book.spine }}
-        />
-        <div
-          className="absolute top-0 left-full origin-left overflow-hidden shadow-[20px_30px_60px_-24px_rgba(40,28,16,0.55)]"
-          style={{
-            width: COVER_W,
-            height: "100%",
-            transform: "rotateY(90deg)",
-            transformOrigin: "left center",
-            background: book.spine,
-          }}
-        >
-          {coverUrl ? (
-            <img
-              src={coverUrl}
-              alt={`Cover of ${book.title}`}
-              onError={onCoverError}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full flex-col justify-between p-5" style={{ color: book.ink }}>
-              <p className={`text-lg leading-tight ${font}`}>{book.title}</p>
-              <p className="font-sans text-xs opacity-80">{book.author}</p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <aside
-        className={`absolute z-10 max-w-[min(420px,calc(100%-2rem))] px-6 ${pose.narrow ? "inset-x-0 bottom-6 mx-auto text-center" : "right-[8%] top-1/2 w-[380px] -translate-y-1/2 text-left"}`}
-        style={{
-          opacity: out && !leaving ? 1 : 0,
-          transform: out && !leaving ? "translateY(0)" : "translateY(14px)",
-          transition: "opacity 700ms cubic-bezier(0.16, 1, 0.3, 1) 260ms, transform 700ms cubic-bezier(0.16, 1, 0.3, 1) 260ms",
-        }}
-      >
-        <button
-          type="button"
-          onClick={retract}
-          className="mb-5 min-h-11 px-0 text-left font-mono text-[11px] uppercase tracking-[0.18em] text-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          ← Back to Shelf
-        </button>
-        <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
-          {book.recommender ? `Recommended by ${book.recommender}` : book.finished ? `Finished ${book.finished}` : "On the shelf"}
-        </p>
-        <h2 className="mt-3 font-display text-[clamp(1.8rem,4vw,2.7rem)] font-light leading-[1.12] text-foreground">
-          {book.title}
-        </h2>
-        <p className="mt-2 font-sans text-lg text-foreground/75">{book.author}</p>
-        {book.blurb ? (
-          <div className="mt-5 font-sans text-[15px] leading-relaxed text-foreground/80 [&_a]:inline [&_a]:break-words [&_a]:rounded-sm [&_a]:text-foreground/80 [&_a]:underline [&_a]:decoration-[rgba(120,110,125,0.45)] [&_a]:decoration-1 [&_a]:underline-offset-2 [&_a]:transition-colors [&_a]:duration-200 hover:[&_a]:text-foreground hover:[&_a]:decoration-foreground/60 focus-visible:[&_a]:outline-none focus-visible:[&_a]:ring-2 focus-visible:[&_a]:ring-primary/40">
-            <p className="overflow-wrap-anywhere break-words whitespace-pre-wrap">{renderBlurbText(book.blurb)}</p>
-          </div>
-        ) : null}
-        <div className="mt-5 text-lg">
-          <Stars rating={book.rating} />
-        </div>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3 sm:justify-start">
-          <button
-            type="button"
-            className="font-mono text-[11px] uppercase tracking-[0.18em] text-primary hover:text-foreground"
-            onClick={retract}
+        {canBrowse ? (
+          <nav
+            aria-label="Browse books"
+            className={`relative flex items-center justify-between border-t border-border px-4 py-3 transition-opacity duration-200 md:px-6 ${leaving ? "opacity-0" : "animate-fade"}`}
           >
-            Shelve it
-          </button>
-        </div>
-      </aside>
+            <button type="button" onClick={() => step(-1)} aria-label="Previous book" className={navButton}>
+              <span aria-hidden="true">←</span> Previous
+            </button>
+            <p aria-live="polite" className="font-sans text-sm tabular-nums text-foreground/70">
+              {index + 1} of {books.length}
+            </p>
+            <button type="button" onClick={() => step(1)} aria-label="Next book" className={navButton}>
+              Next <span aria-hidden="true">→</span>
+            </button>
+          </nav>
+        ) : null}
+      </div>
     </div>
   );
 }

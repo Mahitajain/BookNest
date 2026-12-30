@@ -143,7 +143,9 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       const scroller = scrollerRef.current;
-      if (!scroller) return;
+      // Leave the arrows to the open book card, or to the cursor in a text field.
+      if (!scroller || scroller.closest("[inert]")) return;
+      if ((e.target as Element | null)?.closest?.("input, textarea")) return;
       e.preventDefault();
       scroller.scrollBy({ left: e.key === "ArrowLeft" ? -320 : 320, behavior: "smooth" });
     };
