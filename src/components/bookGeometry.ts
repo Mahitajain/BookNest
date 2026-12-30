@@ -175,18 +175,31 @@ export function luminanceOf(hex: string): number {
   return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b);
 }
 
+function contrastOf(a: string, b: string): number {
+  const x = luminanceOf(a);
+  const y = luminanceOf(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+const INK_DARK = "#1c1814";
+const INK_LIGHT = "#fffaf0";
+const MIN_TITLE_CONTRAST = 7;
+
 /**
- * The spine background is now the real cover art, so the ink colour recorded
- * in the data can end up low-contrast. Keep it when it reads, otherwise fall
- * back to the high-contrast pole.
+ * Colours for a spine title. The title sits over blurred cover art, whose
+ * middle can be any colour, so it gets a wash of the book's own colour and an
+ * ink chosen against that wash. Mid-tones suit neither ink, so they are
+ * deepened until the light ink reads.
  */
-export function inkFor(book: Book): string {
-  const spineLum = luminanceOf(book.spine);
-  const inkLum = luminanceOf(book.ink);
-  const contrast =
-    (Math.max(spineLum, inkLum) + 0.05) / (Math.min(spineLum, inkLum) + 0.05);
-  if (contrast >= 3.4) return book.ink;
-  return spineLum > 0.34 ? "#1c1814" : "#f6f2e9";
+export function titleColorsFor(spine: string): { wash: string; ink: string } {
+  let wash = /^#[0-9a-f]{6}$/i.test(spine) ? spine : "#4a423b";
+  if (contrastOf(wash, INK_DARK) >= MIN_TITLE_CONTRAST) return { wash, ink: INK_DARK };
+  while (contrastOf(wash, INK_LIGHT) < MIN_TITLE_CONTRAST) {
+    wash = `#${[1, 3, 5]
+      .map((i) => Math.floor(Number.parseInt(wash.slice(i, i + 2), 16) * 0.92).toString(16).padStart(2, "0"))
+      .join("")}`;
+  }
+  return { wash, ink: INK_LIGHT };
 }
 
 /** Text shadow tuned to the ink polarity so titles survive busy cover art. */
@@ -196,12 +209,16 @@ export function inkShadowFor(ink: string): string {
     : "0 1px 1px rgba(255,255,255,0.35)";
 }
 
-/**
- * Spine text budget: how many characters fit before we must truncate.
- * Roughly (height available) / (font advance), tuned against the reference.
- */
-export function spineTextBudget(height: number, fontSize: number): number {
-  return Math.max(8, Math.floor((height * 0.7) / (fontSize * 0.62)));
+/** Average glyph advance per face, as a fraction of the font size. */
+const ADVANCE = { serif: 0.5, sans: 0.56, mono: 0.64 } as const;
+
+export function spineAdvance(face: Book["face"], caps?: boolean): number {
+  return ADVANCE[face] + (caps ? 0.28 : 0);
+}
+
+/** How many characters fit in the title column before we must truncate. */
+export function spineTextBudget(height: number, fontSize: number, advance: number): number {
+  return Math.max(8, Math.floor((height * 0.72) / (fontSize * advance)));
 }
 
 export function truncateForSpine(text: string, budget: number): string {

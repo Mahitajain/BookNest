@@ -12,7 +12,7 @@ export {
   spineHeightOf,
   bookDepthOf,
   leanOf,
-  inkFor,
+  titleColorsFor,
   inkShadowFor,
   hashId,
   unitOf,

@@ -252,7 +252,7 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
             className="relative h-[18px] w-full overflow-hidden rounded-b-[4px]"
             style={{
               background:
-                "linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0.02) 12%, transparent 14%), linear-gradient(180deg, #d9ba8a 0%, #b9824f 28%, #8b5531 100%)",
+                "linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0.02) 12%, transparent 14%), linear-gradient(180deg, #9d9080 0%, #615146 28%, #483b32 100%)",
               boxShadow:
                 "inset 0 1px 0 rgba(255,255,255,0.38), inset 0 -1px 0 rgba(42,27,18,0.32), 0 10px 18px -12px rgba(52,35,22,0.7)",
             }}
@@ -270,11 +270,11 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
               }}
             />
             <div
-              className="absolute left-3 top-[7px] h-[18px] w-[18px] rounded-[8px_8px_10px_10px] border border-[#7e4d2a]/50 bg-[linear-gradient(135deg,#a15e32,#7a4322)] shadow-[inset_2px_2px_0_rgba(255,255,255,0.18)]"
+              className="absolute left-3 top-[7px] h-[18px] w-[18px] rounded-[8px_8px_10px_10px] border border-[#3c3330]/50 bg-[linear-gradient(135deg,#6c5e53,#3c3330)] shadow-[inset_2px_2px_0_rgba(255,255,255,0.18)]"
               style={{ transform: "skewX(-12deg)" }}
             />
             <div
-              className="absolute right-3 top-[7px] h-[18px] w-[18px] rounded-[8px_8px_10px_10px] border border-[#7e4d2a]/50 bg-[linear-gradient(135deg,#a15e32,#7a4322)] shadow-[inset_2px_2px_0_rgba(255,255,255,0.18)]"
+              className="absolute right-3 top-[7px] h-[18px] w-[18px] rounded-[8px_8px_10px_10px] border border-[#3c3330]/50 bg-[linear-gradient(135deg,#6c5e53,#3c3330)] shadow-[inset_2px_2px_0_rgba(255,255,255,0.18)]"
               style={{ transform: "skewX(12deg)" }}
             />
           </div>

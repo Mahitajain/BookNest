@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Book } from "../data/books";
 import { useResolvedCover } from "../hooks/useResolvedCover";
+import { splitTitle } from "../lib/bookTitle";
 import {
   COVER_W,
   bookDepthOf,
@@ -12,12 +13,13 @@ import {
 } from "./bookFaces";
 import {
   BOOK_CONFIG,
-  inkFor,
+  titleColorsFor,
   inkShadowFor,
   leanOf,
   SPINE_AMBIENT,
   SPINE_CURVATURE,
   SPINE_EDGES,
+  spineAdvance,
   spineHeightOf,
   spineTextBudget,
   spineWidthOf,
@@ -207,15 +209,30 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
   const spineHeight = spineHeightOf(book);
   const lean = leanOf(book);
   const visualDepth = Math.max(26, Math.min(COVER_W, Math.round(bookDepthOf(book) * 1.6)));
-  const ink = inkFor({ ...book, spine: palette.spine, band: palette.band, ink: palette.ink });
+  const { wash, ink } = titleColorsFor(palette.spine);
   const inkShadow = inkShadowFor(ink);
   const font = faceFont[book.face];
 
   const dense = spineWidth < 30;
-  const titleSize = dense ? 9.5 : spineWidth < 42 ? 11 : 12;
-  const title = truncateForSpine(book.title, spineTextBudget(spineHeight, titleSize));
+  const advance = spineAdvance(book.face, book.caps);
+  // The subtitle and series live on the card; the spine keeps the title itself.
+  const fullTitle = splitTitle(book.title).title;
+  // Shrink a long title to fit before resorting to an ellipsis.
+  const titleSize = Math.max(
+    10.5,
+    Math.min(
+      dense ? 12 : spineWidth < 42 ? 13 : 15,
+      (spineHeight * 0.72) / ((fullTitle.length + 0.5) * advance),
+    ),
+  );
+  const title = truncateForSpine(fullTitle, spineTextBudget(spineHeight, titleSize, advance));
   const showAuthor = spineWidth >= 40;
-  const author = truncateForSpine(book.author, spineTextBudget(spineHeight, 9) - 4);
+  const author = truncateForSpine(book.author, spineTextBudget(spineHeight, 10, 0.68) - 3);
+  // Share of the spine the lettering covers, so the wash hides no more art than it must.
+  const textShare = Math.min(
+    0.74,
+    Math.max(title.length * titleSize * advance, showAuthor ? author.length * 10 * 0.68 : 0) / spineHeight,
+  );
 
   const updateAnchor = () => {
     const target = spineRef.current || btnRef.current;
@@ -385,6 +402,18 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
                 />
               ) : null}
 
+              {/* Wash behind the lettering; fades out so it reads as the spine's own colour. */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0"
+                style={{
+                  height: `${Math.round((textShare + 0.2) * 100)}%`,
+                  background: wash,
+                  opacity: 0.88,
+                  maskImage: "linear-gradient(180deg, black 82%, transparent)",
+                }}
+              />
+
               {/* Convex curvature: dark edge -> highlight -> dark edge. */}
               <span
                 aria-hidden="true"
@@ -439,7 +468,9 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
                   textShadow: inkShadow,
                   writingMode: "vertical-rl",
                   transform: "rotate(180deg)",
+                  textOrientation: "sideways",
                   fontSize: titleSize,
+                  fontWeight: book.face === "mono" ? 700 : 600,
                   letterSpacing: book.caps ? "0.14em" : "0.03em",
                   left: showAuthor ? "14%" : "50%",
                   translate: showAuthor ? "0" : "-50%",
@@ -458,9 +489,11 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
                     textShadow: inkShadow,
                     writingMode: "vertical-rl",
                     transform: "rotate(180deg)",
-                    fontSize: 9,
-                    letterSpacing: "0.1em",
-                    opacity: 0.78,
+                    textOrientation: "sideways",
+                    fontSize: 10,
+                    fontWeight: 500,
+                    letterSpacing: "0.08em",
+                    opacity: 0.92,
                     right: "16%",
                     top: "12%",
                     maxHeight: "62%",
