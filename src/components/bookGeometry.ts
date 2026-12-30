@@ -13,13 +13,9 @@ export const BOOK_CONFIG = {
   minHeight: 196,
   maxHeight: 258,
 
-  /** Physical thickness of the volume (the face you see when it rotates). */
-  minDepth: 18,
-  maxDepth: 34,
-
   /** Most books stay upright; a small deterministic minority lean. */
-  maxLean: 1.1,
-  maxLeanOutlier: 2.4,
+  maxLean: 0.5,
+  maxLeanOutlier: 1.3,
   leanOutlierRate: 0.14,
 
   /** Cursor proximity field. */
@@ -27,21 +23,17 @@ export const BOOK_CONFIG = {
   /** Max lateral displacement of a neighbour, px. */
   neighborPush: 7,
   /** Max forward displacement from proximity alone (before hover), px. */
-  proximityDepth: 10,
+  proximityDepth: 16,
 
-  /**
-   * How far the row's edge books turn away from the viewer. Small on purpose:
-   * past ~10deg the front cover swings into view and the shelf stops reading
-   * as a row of spines.
-   */
-  shelfCurve: 9,
+  /** Front cover width as a share of the book's height; how far it runs back into the shelf. */
+  coverRatio: 0.62,
+  /** Books are never pushed in perfectly flush. */
+  maxSetback: 12,
 
-  /** Hover pull-out. Kept deliberately small — a book, not a drawer. */
-  hoverPull: 34,
-  /** Degrees of turn on hover — enough to catch the cover edge, no more. */
-  hoverRotate: 4,
-  hoverLift: -5,
-  hoverScale: 1.025,
+  /** Must match the perspective on .shelf-scroller. */
+  perspective: 1400,
+  /** Apparent turn of a pulled-out book, degrees. */
+  hoverTurn: 34,
 
   /** Books touch; a 1px overlap creates the seam. */
   seamOverlap: 1,
@@ -89,20 +81,14 @@ export function spineHeightOf(book: Book): number {
   return clamp(book.height, BOOK_CONFIG.minHeight, BOOK_CONFIG.maxHeight);
 }
 
-/**
- * Physical thickness. The source `depth` field is a small signed value
- * (-5..5) that was never a real thickness, so we derive one instead:
- * wider spines belong to thicker volumes, plus deterministic variation.
- */
+/** How far the volume runs back into the shelf: its real cover width. */
 export function bookDepthOf(book: Book): number {
-  const h = hashId(book.id);
-  const fromWidth =
-    BOOK_CONFIG.minDepth +
-    ((spineWidthOf(book) - BOOK_CONFIG.minWidth) /
-      (BOOK_CONFIG.maxWidth - BOOK_CONFIG.minWidth)) *
-      (BOOK_CONFIG.maxDepth - BOOK_CONFIG.minDepth) *
-      0.7;
-  return clamp(fromWidth + unitOf(h, 7) * 8 - 4, BOOK_CONFIG.minDepth, BOOK_CONFIG.maxDepth);
+  return Math.round(spineHeightOf(book) * BOOK_CONFIG.coverRatio);
+}
+
+/** How far a book sits behind the shelf's front line. */
+export function setbackOf(book: Book): number {
+  return Number((unitOf(hashId(book.id), 7) * BOOK_CONFIG.maxSetback).toFixed(1));
 }
 
 /**

@@ -4,7 +4,6 @@ import type { Book } from "../data/books";
 import { useResolvedCover } from "../hooks/useResolvedCover";
 import { splitTitle } from "../lib/bookTitle";
 import {
-  COVER_W,
   bookDepthOf,
   faceFont,
   finishSheen,
@@ -16,6 +15,7 @@ import {
   titleColorsFor,
   inkShadowFor,
   leanOf,
+  setbackOf,
   SPINE_AMBIENT,
   SPINE_CURVATURE,
   SPINE_EDGES,
@@ -151,7 +151,6 @@ async function sampleSpinePaletteFromCover(book: Book, url: string): Promise<{ s
 type Props = {
   book: Book;
   index: number;
-  rotateY?: number;
   justAdded?: boolean;
   onOpen: (index: number, rect: SpineRect) => void;
 };
@@ -162,11 +161,13 @@ function bindingLabel(binding: Book["binding"]) {
   return "Paperback";
 }
 
-export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props) {
+export function BookSpine({ book, index, justAdded, onOpen }: Props) {
   const btnRef = useRef<HTMLButtonElement>(null);
   const spineRef = useRef<HTMLSpanElement>(null);
   const cardRef = useRef<HTMLElement>(null);
   const [hovered, setHovered] = useState(false);
+  /** Turn and sideways shift for the pulled-out pose, from where the book is on screen. */
+  const [pose, setPose] = useState<{ turn: number; shift: number }>({ turn: BOOK_CONFIG.hoverTurn, shift: 0 });
   const [card, setCard] = useState(false);
   const [anchor, setAnchor] = useState<{
     left: number;
@@ -208,7 +209,8 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
   const spineWidth = spineWidthOf(book);
   const spineHeight = spineHeightOf(book);
   const lean = leanOf(book);
-  const visualDepth = Math.max(26, Math.min(COVER_W, Math.round(bookDepthOf(book) * 1.6)));
+  const depth = bookDepthOf(book);
+  const setback = setbackOf(book);
   const { wash, ink } = titleColorsFor(palette.spine);
   const inkShadow = inkShadowFor(ink);
   const font = faceFont[book.face];
@@ -235,7 +237,7 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
   );
 
   const updateAnchor = () => {
-    const target = spineRef.current || btnRef.current;
+    const target = btnRef.current;
     if (!target) return;
     const rect = target.getBoundingClientRect();
     setAnchor({ left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width });
@@ -245,6 +247,16 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
     if (leaveTimer.current) {
       window.clearTimeout(leaveTimer.current);
       leaveTimer.current = null;
+    }
+    const box = btnRef.current?.getBoundingClientRect();
+    if (box) {
+      // Seen from the side, a cover needs more turn on the right and less on the left.
+      const half = window.innerWidth / 2;
+      const offAxis = Math.atan((box.left + box.width / 2 - half) / BOOK_CONFIG.perspective);
+      const turn = BOOK_CONFIG.hoverTurn + (offAxis * 180) / Math.PI;
+      // Coming forward also magnifies, so the room left at the edge is that much smaller.
+      const reach = box.right - half + depth * Math.sin((turn * Math.PI) / 180);
+      setPose({ turn, shift: Math.min(0, (half - 12) / 1.13 - reach) });
     }
     setHovered(true);
     setCard(true);
@@ -303,17 +315,17 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
     cardSize.width / 2 + padding,
     Math.min(viewportWidth - cardSize.width / 2 - padding, targetCenterX),
   );
-  const aboveTop = anchor ? anchor.top - gap - cardSize.height : 0;
-  const placeBelow = aboveTop < padding;
-  const desiredTop = anchor ? (placeBelow ? anchor.bottom + gap : aboveTop) : 0;
+  // Below the shelf, where it hides no books; above only when there is no room.
+  const belowTop = anchor ? anchor.bottom + 44 : 0;
+  const fitsBelow = belowTop + cardSize.height + padding <= viewportHeight;
+  const desiredTop = anchor ? (fitsBelow ? belowTop : anchor.top - gap - cardSize.height) : 0;
   const clampedTop = Math.max(
     padding,
     Math.min(viewportHeight - cardSize.height - padding, desiredTop),
   );
 
-  const pull = hovered ? BOOK_CONFIG.hoverPull : 0;
-  const lift = hovered ? BOOK_CONFIG.hoverLift : 0;
-  const scale = hovered ? BOOK_CONFIG.hoverScale : 1;
+  // Out far enough that the turned cover clears the books beside it.
+  const pull = depth * Math.cos((pose.turn * Math.PI) / 180) + spineWidth * 0.3 + 18;
 
   return (
     <>
@@ -347,7 +359,6 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
           zIndex: hovered ? 60 : index + 10,
           transformStyle: "preserve-3d",
           ["--spine-w" as string]: `${spineWidth}px`,
-          ["--ry" as string]: `${rotateY}deg`,
         }}
       >
         {/*
@@ -363,20 +374,20 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
           <span
             ref={spineRef}
             className="book-spine__body absolute inset-0 block"
+            data-out={hovered}
             style={{
-              transformStyle: "preserve-3d",
-              willChange: hovered ? "transform" : "auto",
-              transform: `rotateY(calc(var(--ry) + ${hovered ? BOOK_CONFIG.hoverRotate : 0}deg)) rotateZ(${hovered ? 0 : lean}deg) translateZ(${pull}px) translateY(${lift}px) scale(${scale})`,
-              transition: "transform 620ms cubic-bezier(0.16, 1, 0.3, 1)",
+              translate: hovered ? `${pose.shift}px -26px ${pull}px` : `0px 0px ${-setback}px`,
+              rotate: `y ${hovered ? -pose.turn : 0}deg`,
+              transform: `rotateZ(${hovered ? 0 : lean}deg)`,
+              transformOrigin: "50% 100%",
             }}
           >
             {/* ---- SPINE FACE ---- */}
             <span
               className="absolute inset-0 overflow-hidden"
               style={{
-                borderRadius: "1px 2px 2px 1px",
                 background: palette.spine,
-                boxShadow: SPINE_EDGES,
+                boxShadow: hovered ? `${SPINE_EDGES}, 0 22px 34px -10px rgba(24,15,9,0.55)` : SPINE_EDGES,
               }}
             >
               {/*
@@ -408,9 +419,7 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
                 className="pointer-events-none absolute inset-x-0 top-0"
                 style={{
                   height: `${Math.round((textShare + 0.2) * 100)}%`,
-                  background: wash,
-                  opacity: 0.88,
-                  maskImage: "linear-gradient(180deg, black 82%, transparent)",
+                  background: `linear-gradient(180deg, ${wash}e0 82%, ${wash}00)`,
                 }}
               />
 
@@ -428,13 +437,13 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
               />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 mix-blend-overlay"
+                className="pointer-events-none absolute inset-0"
                 style={{ backgroundImage: finishTexture(book.finish) }}
               />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 mix-blend-soft-light"
-                style={{ backgroundImage: finishSheen(book.finish) }}
+                className="pointer-events-none absolute inset-0"
+                style={{ backgroundImage: finishSheen(book.finish), opacity: 0.5 }}
               />
               <span
                 aria-hidden="true"
@@ -519,47 +528,15 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
               ) : null}
             </span>
 
-            {/*
-              ---- FORE-EDGE / PAGE BLOCK ----
-              The page block is the BACK face of the volume, sitting one full
-              cover-width behind the spine. Head on it is completely occluded by
-              the spine; it only ever reads as depth through the perspective.
-
-              It used to live at `left: 100%` rotated 72deg, i.e. 18deg short of
-              perpendicular — that slot belongs to the front cover, and the
-              18deg of slack is what projected a cream strip beside every book.
-            */}
+            {/* ---- FRONT COVER: runs straight back from the spine's right edge. ---- */}
             <span
               aria-hidden="true"
-              className="absolute inset-0"
+              className="book-spine__side left-full"
               style={{
-                transform: `translate3d(${hovered ? -2 : -1}px, 0, -${visualDepth}px)`,
-                background:
-                  "repeating-linear-gradient(90deg, #e8e0d1 0 1px, #d3c8b6 1px 2px, #ece5d8 2px 3px)",
-                boxShadow: "inset 0 0 12px -4px rgba(40,28,18,0.5)",
-                borderLeft: "1px solid rgba(32,22,18,0.18)",
-              }}
-            />
-
-            {/*
-              ---- FRONT COVER ----
-              The side face at x = spine width, extending backward. At exactly
-              90deg it is edge-on and invisible from the front; the shelf curve
-              and the hover rotation are what bring a sliver of it into view.
-            */}
-            <span
-              className="absolute top-0 left-full overflow-hidden transition-[opacity,transform] duration-500 ease-out"
-              style={{
-                width: visualDepth,
-                height: "100%",
-                transform: `translateZ(${hovered ? 10 : 2}px) rotateY(${hovered ? 86 : 82}deg)`,
-                transformOrigin: "left center",
-                backfaceVisibility: "hidden",
-                borderRadius: "0 2px 2px 0",
+                width: depth,
+                transform: "rotateY(90deg)",
+                transformOrigin: "0 50%",
                 background: palette.spine,
-                opacity: hovered ? 1 : 0.82,
-                boxShadow:
-                  "inset 0 0 0 1px rgba(0,0,0,0.14), 0 0 0 1px rgba(255,255,255,0.08), 6px 0 18px -16px rgba(17,10,7,0.5)",
               }}
             >
               {coverUrl ? (
@@ -589,38 +566,37 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
                   </span>
                 </span>
               )}
+              <span className="book-spine__shade" />
             </span>
 
-            {/*
-              ---- HEAD OF THE BOOK ----
-              A cover edge, not a page surface. 5px at 82deg projects under a
-              pixel of itself, so it reads as board thickness rather than paper.
-            */}
+            {/* ---- BACK COVER ---- */}
             <span
               aria-hidden="true"
-              className="absolute left-0 top-0 origin-top"
+              className="book-spine__side right-full"
               style={{
-                width: "100%",
-                height: 5,
-                transform: "rotateX(82deg)",
-                borderRadius: "1px 1px 0 0",
-                background: `linear-gradient(180deg, color-mix(in srgb, ${palette.spine} 78%, black), ${palette.spine})`,
-                boxShadow: "0 1px 2px rgba(0,0,0,0.18)",
-                borderTop: "1px solid rgba(255,255,255,0.18)",
+                width: depth,
+                transform: "rotateY(-90deg)",
+                transformOrigin: "100% 50%",
+                background: palette.spine,
+              }}
+            >
+              <span className="book-spine__shade -scale-x-100" />
+            </span>
+
+            {/* ---- PAGE TOPS, held between the two boards and the spine. ---- */}
+            <span
+              aria-hidden="true"
+              className="book-spine__pages"
+              style={{
+                height: depth,
+                background: [
+                  `linear-gradient(0deg, ${palette.spine} 0 3px, transparent 3px)`,
+                  `linear-gradient(90deg, ${palette.spine} 0 2px, transparent 2px calc(100% - 2px), ${palette.spine} calc(100% - 2px))`,
+                  "linear-gradient(0deg, rgba(60,42,28,0.42), transparent 16%, transparent 55%, rgba(60,42,28,0.4))",
+                  "repeating-linear-gradient(90deg, #f1e9da 0 1px, #d9cdb9 1px 2px)",
+                ].join(","),
               }}
             />
-
-            {book.binding === "hardcover" ? (
-              <span
-                aria-hidden="true"
-                className="absolute left-[10%] right-[10%] top-0 h-[3px]"
-                style={{
-                  background: `linear-gradient(90deg, ${palette.band || ink}, ${palette.spine})`,
-                  transform: "translateZ(1px)",
-                  opacity: 0.75,
-                }}
-              />
-            ) : null}
           </span>
         </span>
 
@@ -630,8 +606,7 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
           className="pointer-events-none absolute inset-x-[-3px] bottom-[-4px] h-[8px]"
           style={{
             background:
-              "radial-gradient(ellipse 52% 100% at 50% 0%, rgba(42,30,18,0.34), transparent 76%)",
-            filter: "blur(2px)",
+              "radial-gradient(ellipse 52% 100% at 50% 0%, rgba(42,30,18,0.3), transparent 76%)",
           }}
         />
       </button>
@@ -663,7 +638,7 @@ export function BookSpine({ book, index, rotateY = 0, justAdded, onOpen }: Props
                 </div>
 
                 <h3 className="max-w-full font-display text-[21px] italic leading-[0.95] text-[#2f2a28]">
-                  {book.title}
+                  {splitTitle(book.title).title}
                 </h3>
 
                 <p className="font-sans text-[14px] leading-snug text-neutral-700">

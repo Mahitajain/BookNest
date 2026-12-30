@@ -74,24 +74,162 @@ body {
    --------------------------------------------------------------- */
 .shelf-scroller {
   perspective: 1400px;
-  perspective-origin: calc(50% + var(--px, 0) * 4.5%) calc(63% + var(--py, 0) * 3.5%);
+  /* Eye level above the books, so their page tops show. The hook drifts it with the pointer. */
+  perspective-origin: 50% -34%;
 }
 
-@media (max-width: 720px) {
-  .shelf-scroller {
-    perspective-origin: 50% 65%;
-  }
+[data-far] .book-spine__field {
+  display: none;
 }
 
-/* Proximity layer. The shelf's spring writes --i (0..1 influence) and
-   --d (-1 | 0 | 1 push direction) straight onto [data-spine] each frame.
-   No CSS transition here: the spring is the smoothing. */
-.book-spine__field {
-  transform: translate3d(
-    calc(var(--d, 0) * var(--i, 0) * 7px),
-    calc(var(--i, 0) * -1px),
-    calc(var(--i, 0) * 10px)
+.shelf-floor {
+  position: absolute;
+  inset: auto 0 0;
+  height: 170px;
+  transform-origin: 50% 100%;
+  transform: translateZ(12px) rotateX(90deg);
+  background: linear-gradient(0deg, #75675a, #3a2f28 24%, #2a211c);
+}
+
+/*
+  A book on the shelf is a box: spine, front cover, back cover and page tops.
+  Pulling out leads the turn; going back, the turn leads.
+*/
+.book-spine__body {
+  pointer-events: none;
+  transform-style: preserve-3d;
+  transition:
+    rotate 380ms cubic-bezier(0.4, 0, 0.2, 1),
+    translate 520ms cubic-bezier(0.3, 0, 0.15, 1) 60ms;
+}
+.book-spine__body[data-out="true"] {
+  transition:
+    translate 460ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    rotate 620ms cubic-bezier(0.2, 0.9, 0.25, 1) 70ms;
+}
+.book-spine__side {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+/* Covers sit in their neighbours' shadow until the book comes out into the light. */
+.book-spine__shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(20, 13, 8, 0.35), rgba(20, 13, 8, 0.72));
+  transition: opacity 420ms ease-out;
+}
+[data-out="true"] .book-spine__shade {
+  opacity: 0.16;
+}
+.book-spine__pages {
+  position: absolute;
+  inset: auto 0 100%;
+  transform-origin: 50% 100%;
+  transform: rotateX(90deg);
+}
+
+/* The opened book: a box sized to its real cover, resting at a slight turn. */
+.book3d-stage {
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+.book3d {
+  width: min(92cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
+  transform-style: preserve-3d;
+}
+.book3d__turn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--tip, 0deg)) rotateY(var(--turn, -20deg));
+  transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.book3d__turn > * {
+  position: absolute;
+}
+.book3d__front {
+  inset: 0;
+  overflow: hidden;
+  border-radius: 1px 3px 3px 1px;
+  background: var(--board);
+}
+/* Hinge crease by the spine, and light falling across the board. */
+.book3d__front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.22) 0,
+    rgba(255, 255, 255, 0.2) 1.6%,
+    rgba(0, 0, 0, 0.16) 4%,
+    transparent 6.5%,
+    rgba(255, 255, 255, 0.1) 40%,
+    rgba(0, 0, 0, 0.1) 100%
   );
+}
+.book3d__back {
+  inset: 0;
+  border-radius: 1px 3px 3px 1px;
+  background: var(--board);
+  transform: translateZ(calc(var(--thick) * -1));
+}
+.book3d__pages {
+  top: 1.2%;
+  bottom: 1.2%;
+  right: 3px;
+  width: var(--thick);
+  transform-origin: 100% 50%;
+  transform: translateZ(calc(var(--thick) * -1)) rotateY(90deg);
+  background:
+    linear-gradient(90deg, rgba(70, 50, 34, 0.35), transparent 22% 78%, rgba(70, 50, 34, 0.3)),
+    repeating-linear-gradient(90deg, #f4eddf 0 1px, #dacfbc 1px 2px);
+}
+.book3d__top {
+  left: 2px;
+  right: 3px;
+  bottom: calc(100% - 3px);
+  height: calc(var(--thick) - 3px);
+  transform-origin: 50% 100%;
+  transform: translateZ(-2px) rotateX(90deg);
+  background: repeating-linear-gradient(0deg, #f1e9da 0 1px, #d9cdb9 1px 2px);
+}
+.book3d__spine {
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: var(--thick);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+  font-size: 17px;
+  font-weight: 600;
+  padding-block: 24px;
+  transform-origin: 100% 50%;
+  transform: rotateY(-90deg);
+}
+.book3d__spine > span {
+  rotate: 180deg;
+}
+.book3d__shadow {
+  inset: 3% -5% -5% 4%;
+  transform: translateZ(calc(var(--thick) * -1 - 24px));
+  background: rgba(38, 25, 15, 0.5);
+  filter: blur(20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book3d__turn {
+    transition: none;
+  }
 }
 
 /* Spine typography: one column, clipped, always legible. */
@@ -109,14 +247,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .book-spine__field {
-    transform: none;
-  }
   .book-spine__body {
     transition: none !important;
-  }
-  .shelf-scroller {
-    perspective-origin: 50% 63%;
   }
   .animate-shelve-in,
   .animate-rise,

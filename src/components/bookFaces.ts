@@ -2,9 +2,6 @@ import type { Book } from "../data/books";
 
 export type SpineRect = { left: number; top: number; width: number; height: number };
 
-/** Width of the front cover face, in px. Matches the -M Open Library cover. */
-export const COVER_W = 178;
-
 // Geometry now lives in one place. Re-exported so existing imports keep working.
 export {
   BOOK_CONFIG,

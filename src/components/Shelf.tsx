@@ -1,6 +1,5 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -24,16 +23,14 @@ type Props = {
 const LOOP_MIN_FRACTION = 0.5;
 
 export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
-  const sceneRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
-  const [angles, setAngles] = useState<number[]>([]);
   const [overflowing, setOverflowing] = useState(true);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [vp, setVp] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 0));
   const drag = useRef<{ x: number; sl: number; moved: boolean } | null>(null);
 
-  const { measure } = useShelfInteraction({ scrollerRef, rowRef, sceneRef });
+  const { measure } = useShelfInteraction({ scrollerRef, rowRef });
 
   /**
    * Tight packing: every book contributes its real rendered width minus the
@@ -55,32 +52,6 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
     [books, copies],
   );
 
-  const applyCurve = useCallback(() => {
-    const scroller = scrollerRef.current;
-    const row = rowRef.current;
-    if (!scroller || !row) return;
-    const kids = [...row.querySelectorAll<HTMLElement>("[data-spine]")];
-    const mid = scroller.clientWidth / 2;
-    const half = Math.max(scroller.clientWidth / 2, 1);
-    const scrollLeft = scroller.scrollLeft;
-    const next: number[] = [];
-    // offsetLeft is layout-stable, so the whole curve costs no per-book reflow.
-    for (const el of kids) {
-      const cx = el.offsetLeft + el.offsetWidth / 2 - scrollLeft;
-      const t = Math.max(-1, Math.min(1, (cx - mid) / half));
-      next.push(Math.sign(t) * BOOK_CONFIG.shelfCurve * Math.abs(t) ** 1.35);
-    }
-    setAngles((current) => {
-      if (
-        current.length === next.length &&
-        next.every((value, index) => Math.abs(value - (current[index] ?? 0)) < 0.05)
-      ) {
-        return current;
-      }
-      return next;
-    });
-  }, []);
-
   useEffect(() => {
     setOverflowing(loop);
   }, [loop]);
@@ -98,7 +69,6 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
         if (scroller.scrollLeft < seg * 0.5) scroller.scrollLeft += seg;
         else if (scroller.scrollLeft > seg * 1.5) scroller.scrollLeft -= seg;
       }
-      applyCurve();
     };
     if (copies === 3) {
       const firstW = spineWidthOf(books[0]) - BOOK_CONFIG.seamOverlap;
@@ -111,7 +81,7 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
       scroller.removeEventListener("scroll", sync);
       window.removeEventListener("resize", sync);
     };
-  }, [applyCurve, books, copies, looped.length]);
+  }, [books, copies, looped.length]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -120,12 +90,28 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
       setVp((current) => (current === scroller.clientWidth ? current : scroller.clientWidth));
       setOverflowing(loop || scroller.scrollWidth > scroller.clientWidth + 8);
       measure();
-      applyCurve();
     });
     observer.observe(scroller);
     if (rowRef.current) observer.observe(rowRef.current);
     return () => observer.disconnect();
-  }, [applyCurve, loop, measure, totalWidth]);
+  }, [loop, measure, totalWidth]);
+
+  // A 3D book is several layers; only books near the viewport are drawn.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    const row = rowRef.current;
+    if (!scroller || !row) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          entry.target.toggleAttribute("data-far", !entry.isIntersecting);
+        }
+      },
+      { root: scroller, rootMargin: "0px 240px" },
+    );
+    row.querySelectorAll("[data-spine]").forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
+  }, [looped]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -205,11 +191,11 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
 
   return (
     <section className={compact ? "pb-2" : "pb-1"}>
-      <div ref={sceneRef} className="bookshelf-scene relative">
+      <div className="bookshelf-scene relative">
         <div
           ref={scrollerRef}
           data-shelf-scroller
-          className={`shelf-scroller no-scrollbar overflow-x-auto overflow-y-visible pt-[18px] pb-1 transition-[opacity,transform] duration-300 ease-out ${overflowing ? "" : "flex"}`}
+          className={`shelf-scroller no-scrollbar overflow-x-auto overflow-y-visible relative z-[6] pt-[46px] pb-[44px] transition-[opacity,transform] duration-300 ease-out ${overflowing ? "" : "flex"}`}
           style={{ opacity: books.length ? 1 : 0.72, transform: "translateY(0)" }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -221,6 +207,8 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
             className={`relative flex items-end ${overflowing ? "w-max" : "mx-auto justify-center"}`}
             style={{ transformStyle: "preserve-3d" }}
           >
+            {/* Shelf surface the books stand on, running back to the wall. */}
+            <span aria-hidden="true" className="shelf-floor" />
             {looped.map((book, i) => (
               <div
                 key={`${book.id}-${i}`}
@@ -237,7 +225,6 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
                 <BookSpine
                   book={book}
                   index={i}
-                  rotateY={angles[i] ?? 0}
                   justAdded={flashId === book.id}
                   onOpen={openAt}
                 />
@@ -247,7 +234,7 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
         </div>
 
         {/* The plank: thick wooden shelf with a visible front edge and subtle side supports. */}
-        <div aria-hidden="true" className="pointer-events-none relative z-[5] mt-[-2px]">
+        <div aria-hidden="true" className="pointer-events-none relative z-[5] mt-[-44px]">
           <div
             className="relative h-[18px] w-full overflow-hidden rounded-b-[4px]"
             style={{

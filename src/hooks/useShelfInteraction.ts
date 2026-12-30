@@ -4,8 +4,6 @@ import { BOOK_CONFIG } from "../components/bookGeometry";
 type Refs = {
   scrollerRef: React.RefObject<HTMLDivElement | null>;
   rowRef: React.RefObject<HTMLDivElement | null>;
-  /** Wrapper that receives the parallax custom properties. */
-  sceneRef: React.RefObject<HTMLDivElement | null>;
 };
 
 /**
@@ -13,15 +11,17 @@ type Refs = {
  *
  * Every book derives its motion from a single pointer position rather than
  * carrying its own listener. Influence is integrated with an overdamped
- * spring and written straight to CSS custom properties on the spine nodes,
- * so proximity motion costs zero React renders.
+ * spring and written straight to each moving layer's transform. Not to custom
+ * properties: those inherit, so every write restyles the whole book beneath.
  *
  * The rAF loop runs only while something is actually moving.
  */
-export function useShelfInteraction({ scrollerRef, rowRef, sceneRef }: Refs) {
+export function useShelfInteraction({ scrollerRef, rowRef }: Refs) {
   /** Spine centre offsets inside the row, in row-local px. Recomputed on layout. */
   const centersRef = useRef<Float64Array>(new Float64Array(0));
   const nodesRef = useRef<HTMLElement[]>([]);
+  /** The layer inside each spine that the spring moves. */
+  const layersRef = useRef<(HTMLElement | null)[]>([]);
   /** Current + velocity of the influence spring, one slot per spine. */
   const valueRef = useRef<Float64Array>(new Float64Array(0));
   const velocityRef = useRef<Float64Array>(new Float64Array(0));
@@ -52,6 +52,7 @@ export function useShelfInteraction({ scrollerRef, rowRef, sceneRef }: Refs) {
     if (!row) return;
     const nodes = Array.from(row.querySelectorAll<HTMLElement>("[data-spine]"));
     nodesRef.current = nodes;
+    layersRef.current = nodes.map((node) => node.querySelector<HTMLElement>(".book-spine__field"));
     const centers = new Float64Array(nodes.length);
     for (let i = 0; i < nodes.length; i++) {
       centers[i] = nodes[i].offsetLeft + nodes[i].offsetWidth / 2;
@@ -79,6 +80,7 @@ export function useShelfInteraction({ scrollerRef, rowRef, sceneRef }: Refs) {
       raf = null;
       const row = rowRef.current;
       const nodes = nodesRef.current;
+      const layers = layersRef.current;
       const centers = centersRef.current;
       if (!row || nodes.length === 0) return;
 
@@ -108,7 +110,7 @@ export function useShelfInteraction({ scrollerRef, rowRef, sceneRef }: Refs) {
           if (values[i] !== 0) {
             values[i] = 0;
             velocities[i] = 0;
-            nodes[i].style.setProperty("--i", "0");
+            layers[i]?.style.removeProperty("transform");
           }
           continue;
         }
@@ -121,22 +123,19 @@ export function useShelfInteraction({ scrollerRef, rowRef, sceneRef }: Refs) {
         // The book under the cursor gets 0 so it pulls forward instead.
         const offset = centers[i] - localX;
         const next = Math.abs(offset) < nodes[i].offsetWidth / 2 ? 0 : offset < 0 ? -1 : 1;
-        if (dirs[i] !== next) {
-          dirs[i] = next;
-          nodes[i].style.setProperty("--d", String(next));
-        }
-        nodes[i].style.setProperty("--i", values[i].toFixed(3));
+        dirs[i] = next;
+        const push = next * values[i] * BOOK_CONFIG.neighborPush;
+        const forward = values[i] * BOOK_CONFIG.proximityDepth;
+        const layer = layers[i];
+        if (layer) layer.style.transform = `translate3d(${push.toFixed(2)}px, 0, ${forward.toFixed(2)}px)`;
         moving = true;
       }
 
       const p = parallaxRef.current;
       p.x += (p.tx - p.x) * Math.min(1, dt * 7);
       p.y += (p.ty - p.y) * Math.min(1, dt * 7);
-      const scene = sceneRef.current;
-      if (scene) {
-        scene.style.setProperty("--px", p.x.toFixed(4));
-        scene.style.setProperty("--py", p.y.toFixed(4));
-      }
+      // Eye level drifts with the pointer: sides and page tops slide into view.
+      scroller.style.perspectiveOrigin = `${(50 + p.x * 12).toFixed(2)}% ${(-34 + p.y * 14).toFixed(2)}%`;
       if (Math.abs(p.tx - p.x) > 0.001 || Math.abs(p.ty - p.y) > 0.001) moving = true;
 
       if (moving || pointer.inside) {
@@ -182,7 +181,7 @@ export function useShelfInteraction({ scrollerRef, rowRef, sceneRef }: Refs) {
       scroller.removeEventListener("pointerleave", onLeave);
       scroller.removeEventListener("pointercancel", onLeave);
     };
-  }, [rowRef, scrollerRef, sceneRef]);
+  }, [rowRef, scrollerRef]);
 
   return { measure };
 }
