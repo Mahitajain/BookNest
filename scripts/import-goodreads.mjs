@@ -19,6 +19,19 @@ const ALLOWED = [
 ];
 
 /**
+ * Misspellings in Goodreads' own titles. Corrected on the way in, so the shelf
+ * can spell them properly and a fresh export still matches the existing book.
+ */
+const TITLE_FIXES = [
+  [/^Dairy of a Wimpy Kid/, "Diary of a Wimpy Kid"],
+  [/\bOld Scool\b/, "Old School"],
+];
+
+function fixTitle(title) {
+  return TITLE_FIXES.reduce((text, [from, to]) => text.replace(from, to), title);
+}
+
+/**
  * Matching key for "is this book already on the shelf?" — title + author,
  * lowercased and stripped of punctuation, is stable across minor formatting
  * differences between a Goodreads export and a hand-typed record, without
@@ -451,7 +464,7 @@ for (const row of rows.slice(1)) {
   if (!row.length || row.every((c) => !c)) continue;
   const shelf = (row[idx["Exclusive Shelf"]] || "").trim().toLowerCase();
   if (shelf !== "read" && shelf !== "currently-reading") continue;
-  const title = row[idx.Title]?.trim() || "Untitled";
+  const title = fixTitle(row[idx.Title]?.trim() || "Untitled");
   const author = row[idx.Author]?.trim() || "";
   if (existingKeys.has(bookKey(title, author))) {
     alreadyPresent++;
