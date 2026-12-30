@@ -235,13 +235,21 @@ body {
 
 /* Hover label: a scrap of paper taped up beside the shelf. */
 .book-note {
+  --note-paper: #f3f9fd;
+  --note-title: #1f3547;
+  --note-text: #3a566a;
+  --note-accent: #2c6690;
+  --note-line: #a3cae3;
+  --note-pill: #d5eaf7;
+  --note-tape: #a9d2ec;
+  --note-tape-light: #d0e7f5;
   position: relative;
   padding: 24px 20px 16px;
-  background: #fffaf5;
+  background: var(--note-paper);
   border-radius: 22px 16px 24px 14px;
-  outline: 1.5px dashed #eeb0bf;
+  outline: 1.5px dashed var(--note-line);
   outline-offset: -7px;
-  box-shadow: 0 16px 28px -16px rgba(96, 44, 48, 0.55);
+  box-shadow: 0 16px 28px -16px rgba(70, 48, 30, 0.55);
   rotate: -1.8deg;
   animation: note-pop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
@@ -253,21 +261,14 @@ body {
   height: 22px;
   translate: -50% 0;
   rotate: 3deg;
-  background: repeating-linear-gradient(115deg, #f4b4c4 0 8px, #f9cbd6 8px 16px);
-  box-shadow: 0 2px 4px -2px rgba(96, 44, 48, 0.45);
-}
-.book-note__sparkles {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 34px;
-  fill: #eba93f;
+  background: repeating-linear-gradient(115deg, var(--note-tape) 0 8px, var(--note-tape-light) 8px 16px);
+  box-shadow: 0 2px 4px -2px rgba(70, 48, 30, 0.45);
 }
 .book-note__squiggle {
   width: 104px;
   margin: 5px 0 7px;
   fill: none;
-  stroke: #ec8fa6;
+  stroke: var(--note-line);
   stroke-width: 2.4;
   stroke-linecap: round;
 }

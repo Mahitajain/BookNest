@@ -598,30 +598,25 @@ export function BookSpine({ book, index, justAdded, onOpen }: Props) {
             >
               <div className="book-note">
                 <span aria-hidden="true" className="book-note__tape" />
-                <svg aria-hidden="true" viewBox="0 0 40 40" className="book-note__sparkles">
-                  <path d="M16 6c1 7 3 9 10 10-7 1-9 3-10 10-1-7-3-9-10-10 7-1 9-3 10-10Z" />
-                  <path d="M31 22c.6 4 1.8 5.2 6 6-4.2.8-5.4 2-6 6-.6-4-1.8-5.2-6-6 4.2-.8 5.4-2 6-6Z" />
-                </svg>
-
-                <h3 className="pr-7 font-display text-[23px] font-semibold italic leading-[1.02] text-[#4a2c2f]">
+                <h3 className="font-display text-[23px] font-semibold italic leading-[1.02] text-(--note-title)">
                   {splitTitle(book.title).title}
                 </h3>
                 <svg aria-hidden="true" viewBox="0 0 120 8" className="book-note__squiggle">
                   <path d="M2 5c6-5 10-5 15 0s10 5 15 0 10-5 15 0 10 5 15 0 10-5 15 0 10 5 15 0 10-5 15 0" />
                 </svg>
-                <p className="font-hand text-[21px] leading-none text-[#7a4650]">by {book.author}</p>
+                <p className="font-hand text-[21px] leading-none text-(--note-text)">by {book.author}</p>
 
-                <div className="mt-3 flex flex-wrap items-center gap-1.5 font-sans text-[12px] text-[#5e3a40]">
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 font-sans text-[12px] text-(--note-text)">
                   {book.genres?.map((genre) => (
-                    <span key={genre} className="rounded-full bg-[#f9d3dc] px-2.5 py-0.5">
+                    <span key={genre} className="rounded-full bg-(--note-pill) px-2.5 py-0.5">
                       {genre}
                     </span>
                   ))}
-                  <span className="rounded-full border border-dashed border-[#e3a3b1] px-2.5 py-0.5">
+                  <span className="rounded-full border border-dashed border-(--note-line) px-2.5 py-0.5">
                     {[book.year, bindingLabel(book.binding)].filter(Boolean).join(" · ")}
                   </span>
                 </div>
-                <p className="mt-2.5 font-hand text-[18px] leading-none text-[#a34a62]">
+                <p className="mt-2.5 font-hand text-[18px] leading-none text-(--note-accent)">
                   click to peek inside
                 </p>
               </div>
