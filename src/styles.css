@@ -28,11 +28,11 @@
 }
 
 :root {
-  --background: #f6dad2;
+  --background: #fae7e1;
   --foreground: #2d2d2a;
-  --card: #fdf4f0;
+  --card: #fff8f5;
   --card-foreground: #2d2d2a;
-  --popover: #fdf4f0;
+  --popover: #fff8f5;
   --popover-foreground: #2d2d2a;
   --primary: #544f4a;
   --primary-foreground: #f5f4f1;
