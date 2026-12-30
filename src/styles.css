@@ -283,10 +283,10 @@ body {
   }
 }
 
-/* Brass hinges: one leaf on the plank, one on the wall, joined at the knuckle. */
+/* Brass hinges on the wall behind the plank; the knuckle and lower leaf show beneath it. */
 .shelf-hinge {
   position: absolute;
-  top: 1px;
+  top: 6px;
   width: 54px;
   height: 40px;
   overflow: visible;

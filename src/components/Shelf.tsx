@@ -270,6 +270,9 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
 
         {/* The plank: thick wooden shelf with a visible front edge and subtle side supports. */}
         <div aria-hidden="true" className="pointer-events-none relative z-[5] mt-[-44px]">
+          {/* Before the plank, so it covers their upper halves. */}
+          <ShelfHinge className="left-4 md:left-10" />
+          <ShelfHinge className="right-4 md:right-10" />
           <div
             className="relative h-[18px] w-full overflow-hidden rounded-b-[4px]"
             style={{
@@ -292,8 +295,6 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
               }}
             />
           </div>
-          <ShelfHinge className="left-4 md:left-10" />
-          <ShelfHinge className="right-4 md:right-10" />
           <div className="mx-3 h-5 bg-[radial-gradient(ellipse_54%_100%_at_50%_0%,rgba(62,46,34,0.18),transparent_74%)] blur-[3px]" />
         </div>
       </div>
