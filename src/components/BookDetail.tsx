@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type TouchEvent } from "react";
 import type { Book } from "../data/books";
+import { coverAssetOf } from "../lib/coverAssets";
 import { useResolvedCover } from "../hooks/useResolvedCover";
 import { splitTitle } from "../lib/bookTitle";
 import { faceFont, spineWidthOf, titleColorsFor, type SpineRect } from "./bookFaces";
@@ -91,6 +92,8 @@ export function BookDetail({ book, books, rect, onClose, onChange }: Props) {
   const closing = useRef(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const { coverUrl, onCoverError } = useResolvedCover(book, { size: "L" });
+  // The shelf already has the small copy, so it can stand in while the large one loads.
+  const preview = coverAssetOf(book)?.small;
 
   const { title, subtitle, series } = splitTitle(book.title);
   const { wash, ink } = titleColorsFor(book.spine);
@@ -98,6 +101,14 @@ export function BookDetail({ book, books, rect, onClose, onChange }: Props) {
   const description = plainText(book.blurb);
   const index = books.findIndex((item) => item.id === book.id);
   const canBrowse = index >= 0 && books.length > 1;
+
+  useEffect(() => {
+    for (const step of [1, -1]) {
+      const near = books[(index + step + books.length) % books.length];
+      const url = near && coverAssetOf(near)?.large;
+      if (url) new Image().src = url;
+    }
+  }, [books, index]);
 
   const facts = [
     { label: "Genre", value: recommended ? "" : book.genres?.join(", ") },
@@ -284,7 +295,10 @@ export function BookDetail({ book, books, rect, onClose, onChange }: Props) {
                   <span aria-hidden="true" className="book3d__spine" style={{ color: ink, background: wash }}>
                     <span className={`truncate ${faceFont[book.face]}`}>{title}</span>
                   </span>
-                  <div className="book3d__front">
+                  <div
+                    className="book3d__front bg-cover bg-center"
+                    style={preview ? { backgroundImage: `url("${preview}")` } : undefined}
+                  >
                     {coverUrl ? (
                       <img
                         key={book.id}

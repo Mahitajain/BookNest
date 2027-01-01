@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Book } from "../data/books";
-import { supabase } from "../lib/supabase";
+import { getSupabase } from "../lib/supabase";
 
 function toBook(row: Record<string, unknown>): Book {
   return {
@@ -37,11 +37,9 @@ export function useRecommendations() {
 
   useEffect(() => {
     async function load() {
-      if (!supabase) {
-        setLoading(false);
-        return;
-      }
       try {
+        const supabase = await getSupabase();
+        if (!supabase) return;
         const { data, error } = await supabase
           .from("recommendations")
           .select("*")
@@ -105,6 +103,7 @@ export function useRecommendations() {
       recommender: recommenderClean,
     };
 
+    const supabase = await getSupabase();
     if (supabase) {
       const { data, error } = await supabase
         .from("recommendations")

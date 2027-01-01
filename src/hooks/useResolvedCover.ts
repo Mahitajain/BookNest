@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Book } from "../data/books";
+import { coverAssetOf } from "../lib/coverAssets";
 import {
   coverAtSize,
   getCachedCover,
   invalidateCover,
+  isDeadCover,
   isStableCover,
   resolveCover,
 } from "../lib/coverResolver";
@@ -22,9 +24,11 @@ type Options = {
  * synchronously from cache and never touch the network.
  */
 export function useResolvedCover(book: Book, { active = true, size = "M" }: Options = {}) {
-  const cached = getCachedCover(book.id);
+  const asset = coverAssetOf(book);
+  const local = asset && (size === "L" ? asset.large : asset.small);
   const initial =
-    cached?.url ??
+    (local && !isDeadCover(local) ? local : null) ??
+    getCachedCover(book.id)?.url ??
     (isStableCover(book.cover) ? coverAtSize(book.cover, size) : null);
 
   const [url, setUrl] = useState<string | null>(initial);

@@ -22,10 +22,15 @@ export default function App() {
   const shelf = selection?.from === "recommendations" ? recommendations : displayedBooks;
   const selectedBook = selection ? shelf.find((book) => book.id === selection.id) : undefined;
 
-  const openFrom = (from: Selection["from"]) => (id: string, rect: SpineRect) => {
+  // Stable, so opening a card doesn't re-render every book on both shelves.
+  const openLibraryBook = useCallback((id: string, rect: SpineRect) => {
     openedFrom.current = document.activeElement as HTMLElement | null;
-    setSelection({ id, rect, from });
-  };
+    setSelection({ id, rect, from: "library" });
+  }, []);
+  const openRecommendedBook = useCallback((id: string, rect: SpineRect) => {
+    openedFrom.current = document.activeElement as HTMLElement | null;
+    setSelection({ id, rect, from: "recommendations" });
+  }, []);
 
   const handleClose = useCallback(() => setSelection(null), []);
 
@@ -59,7 +64,7 @@ export default function App() {
         </div>
 
         <main className="relative z-[1] mt-1">
-          <Shelf books={displayedBooks} onOpenBook={openFrom("library")} />
+          <Shelf books={displayedBooks} onOpenBook={openLibraryBook} />
 
           {recommendations.length > 0 ? (
             <section className="mt-12 border-t border-border/60 pb-10 pt-8">
@@ -75,7 +80,7 @@ export default function App() {
                 books={recommendations}
                 justAdded={justAdded}
                 compact
-                onOpenBook={openFrom("recommendations")}
+                onOpenBook={openRecommendedBook}
               />
             </section>
           ) : null}

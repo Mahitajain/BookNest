@@ -1,5 +1,8 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 import {
+  memo,
+  startTransition,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -54,7 +57,7 @@ function ShelfHinge({ className }: { className: string }) {
   );
 }
 
-export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
+export const Shelf = memo(function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(true);
@@ -85,13 +88,37 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
     [books, copies],
   );
 
+  /**
+   * First paint builds only the books on screen; the rest follow once the
+   * browser is idle. Their slots are always there, so nothing shifts.
+   */
+  const [filled, setFilled] = useState(false);
+  const firstScreen = useMemo(() => {
+    const from = copies === 3 ? books.length - 4 : 0;
+    let to = Math.max(from, 0);
+    for (let width = -120; to < looped.length && width < vp + 120; to++) {
+      width += spineWidthOf(looped[to]);
+    }
+    return { from, to };
+  }, [books.length, copies, looped, vp]);
+
+  useEffect(() => {
+    const fill = () => startTransition(() => setFilled(true));
+    if (typeof window.requestIdleCallback !== "function") {
+      const timer = window.setTimeout(fill, 150);
+      return () => window.clearTimeout(timer);
+    }
+    const idle = window.requestIdleCallback(fill, { timeout: 500 });
+    return () => window.cancelIdleCallback(idle);
+  }, []);
+
   useEffect(() => {
     setOverflowing(loop);
   }, [loop]);
 
   useLayoutEffect(() => {
     measure();
-  }, [measure, looped.length, vp]);
+  }, [measure, looped.length, vp, filled]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -205,12 +232,15 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
     }, 0);
   };
 
-  const openAt = (i: number, rect: SpineRect) => {
-    if (skipClick.current) return;
-    const target = books[i % books.length];
-    if (!target) return;
-    onOpenBook(target.id, rect);
-  };
+  const openAt = useCallback(
+    (i: number, rect: SpineRect) => {
+      if (skipClick.current) return;
+      const target = books[i % books.length];
+      if (!target) return;
+      onOpenBook(target.id, rect);
+    },
+    [books, onOpenBook],
+  );
 
   if (!books.length) {
     return (
@@ -256,12 +286,14 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
                   marginRight: -BOOK_CONFIG.seamOverlap,
                 }}
               >
-                <BookSpine
-                  book={book}
-                  index={i}
-                  justAdded={flashId === book.id}
-                  onOpen={openAt}
-                />
+                {filled || (i >= firstScreen.from && i < firstScreen.to) ? (
+                  <BookSpine
+                    book={book}
+                    index={i}
+                    justAdded={flashId === book.id}
+                    onOpen={openAt}
+                  />
+                ) : null}
               </div>
             ))}
           </div>
@@ -300,4 +332,4 @@ export function Shelf({ books, justAdded, compact, onOpenBook }: Props) {
 
     </section>
   );
-}
+});

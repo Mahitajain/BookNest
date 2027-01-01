@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Book } from "../data/books";
 import { useResolvedCover } from "../hooks/useResolvedCover";
+import { coverAssetOf } from "../lib/coverAssets";
 import { splitTitle } from "../lib/bookTitle";
 import {
   bookDepthOf,
@@ -161,7 +162,7 @@ function bindingLabel(binding: Book["binding"]) {
   return "Paperback";
 }
 
-export function BookSpine({ book, index, justAdded, onOpen }: Props) {
+export const BookSpine = memo(function BookSpine({ book, index, justAdded, onOpen }: Props) {
   const btnRef = useRef<HTMLButtonElement>(null);
   const spineRef = useRef<HTMLSpanElement>(null);
   const cardRef = useRef<HTMLElement>(null);
@@ -179,14 +180,16 @@ export function BookSpine({ book, index, justAdded, onOpen }: Props) {
   const leaveTimer = useRef<number | null>(null);
 
   const { coverUrl, onCoverError } = useResolvedCover(book, { size: "M" });
+  const asset = coverAssetOf(book);
   const [derivedPalette, setDerivedPalette] = useState<{ spine: string; band?: string; ink: string }>({
-    spine: book.spine,
-    band: book.band,
+    spine: asset?.spine ?? book.spine,
+    band: asset?.band ?? book.band,
     ink: book.ink,
   });
 
   useEffect(() => {
-    if (!coverUrl) return;
+    // Colours of saved covers were read ahead of time.
+    if (!coverUrl || asset) return;
 
     let cancelled = false;
     sampleSpinePaletteFromCover(book, coverUrl).then((next) => {
@@ -195,7 +198,7 @@ export function BookSpine({ book, index, justAdded, onOpen }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [book, coverUrl]);
+  }, [asset, book, coverUrl]);
 
   const palette = useMemo(
     () => ({
@@ -626,4 +629,4 @@ export function BookSpine({ book, index, justAdded, onOpen }: Props) {
         : null}
     </>
   );
-}
+});
